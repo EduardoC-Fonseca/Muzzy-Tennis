@@ -81,12 +81,23 @@ def test_registro_campos_obrigatorios(client):
         ("telefone", "abc-defg-hijk"),
         ("nome", "   "),
         ("nome", "x" * 151),
+        ("nome", "123"),
+        ("nome", "Maria123"),
+        ("nome", "@@@"),
+        ("nome", "M"),
     ],
 )
 def test_registro_valores_invalidos(client, campo, valor):
     resp = client.post(REGISTRO, json=_dados(**{campo: valor}))
     assert resp.status_code == 422
     assert campo in _erros(resp)
+
+
+@pytest.mark.parametrize("nome", ["Maria José", "D'Ávila", "João-Pedro", "Ana M. Souza", "Zoë"])
+def test_registro_aceita_nomes_reais(client, nome):
+    resp = client.post(REGISTRO, json=_dados(nome=nome))
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["nome"] == nome
 
 
 def test_registro_nao_aceita_papel(client):
