@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.8.0 · **Última atualização:** 27/11/2026
+**Versão do contrato:** 0.9.0 · **Última atualização:** 27/11/2026
 
 ---
 
@@ -121,7 +121,11 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | 404 | `HORARIO_NAO_ENCONTRADO` | Horário inexistente ou de outra quadra | — |
 | 409 | `HORARIO_RESERVADO` | Tentativa de alterar ou remover um horário reservado (CT12) | Explicar que horários reservados são preservados |
 | 409 | `HORARIO_PASSADO` | Tentativa de alterar, remover ou reservar um horário que já começou | Esconder as ações de horários passados |
-| 409 | `HORARIO_INDISPONIVEL` | Reserva de um horário que outro cliente reservou ou que o dono bloqueou (CT02; com `POST /reservas`, tarefa 14) | Recarregar a disponibilidade e pedir outro horário |
+| 409 | `HORARIO_INDISPONIVEL` | Reserva de um horário que outro cliente reservou ou que o dono bloqueou (CT02, ver 6.12) | Recarregar a disponibilidade e pedir outro horário |
+| 422 | `LIMITE_JOGADORES_EXCEDIDO` | Reserva acima do limite de jogadores da quadra; traz `limite_jogadores` (CT04) | Erro no campo, com o máximo |
+| 422 | `LIMITE_RESERVAS_DIA` | Cliente com 2 reservas ativas na mesma data; traz `limite` | Mensagem `detail` |
+| 403 | `CLIENTE_INATIVO` | Reserva com o e-mail de um cliente desativado | Mensagem `detail` |
+| 409 | `RESERVA_CONFLITO` | Duas primeiras reservas simultâneas com o mesmo e-mail novo (raro) | Repetir o envio |
 | 409 | `HORARIO_COM_HISTORICO` | Remover um horário que já teve reservas (canceladas ou expiradas) | Sugerir bloquear o horário |
 | 409 | `HORARIO_JA_CADASTRADO` | Geração simultânea criou o mesmo horário (raro) | Repetir a operação |
 | 422 | `PERIODO_SEM_DATAS` | Nenhuma data do período cai nos dias da semana escolhidos | Mensagem no formulário |
@@ -138,7 +142,7 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | `papel_usuario` | `cliente`, `dono_quadra`, `administrador` | Cliente, Dono de quadra, Administrador |
 | `tipo_piso` | `saibro`, `rapida`, `grama`, `sintetico` | Saibro, Rápida, Grama, Sintética |
 | `status_horario` | `disponivel`, `reservado`, `bloqueado` | Disponível, Reservado, Bloqueado |
-| `status_reserva` | `aguardando_pagamento`, `confirmada`, `cancelada`, `expirada`, `concluida` | *(próximas tarefas)* |
+| `status_reserva` | `aguardando_pagamento`, `confirmada`, `cancelada`, `expirada`, `concluida` | Aguardando pagamento, Confirmada, Cancelada, Expirada, Concluída |
 | `status_pagamento` | `pendente`, `pago`, `falhou`, `estornado`, `estornado_parcialmente` | *(próximas tarefas)* |
 | `metodo_pagamento` | `pix`, `cartao_credito`, `cartao_debito` | *(próximas tarefas)* |
 | `status_estorno` | `pendente`, `processado`, `recusado` | *(próximas tarefas)* |
@@ -223,7 +227,7 @@ Corpo JSON:
 
 | Campo | Tipo | Obrigatório | Regras | Exemplo |
 |---|---|---|---|---|
-| `nome` | texto | sim | 1–150 caracteres; espaços repetidos viram um só | `"Maria Souza"` |
+| `nome` | texto | sim | até 150 caracteres e pelo menos 2 letras. Só letras (com acento), espaço, apóstrofo, hífen e ponto: recusa números e símbolos. Espaços repetidos viram um só | `"Maria Souza"`, `"D'Ávila"` |
 | `email` | texto | sim | formato de e-mail, até 150; gravado em minúsculas; **único** | `"maria@email.com"` |
 | `telefone` | texto | não | DDD + número (10 a 13 dígitos); aceita `( ) - +` e espaços; `""` vira `null` | `"(31) 99999-9999"` |
 | `senha` | texto | sim | **8 a 128** caracteres; não pode ser só espaços; não é aparada | `"minha-senha-123"` |
@@ -451,7 +455,7 @@ O conteúdo depende de quem pergunta:
 
 Erros: `404 QUADRA_NAO_ENCONTRADA`, `403 ACESSO_NEGADO` (público filtrando status internos), `401 NAO_AUTENTICADO` (token enviado, mas inválido), `422 PERIODO_INVALIDO`, `422 VALIDACAO` (data ou status mal formatados).
 
-> **Conflitos na reserva (CT02, RNF01).** A disponibilidade é uma fotografia do momento: entre a consulta e a reserva, outro cliente pode reservar o mesmo horário. A criação da reserva (tarefa 14) revalida e trava o horário no banco. Se ele não estiver mais livre, a resposta será `409 HORARIO_INDISPONIVEL`; se já tiver começado, `409 HORARIO_PASSADO`. Nesses casos, recarregue a disponibilidade e peça outro horário.
+> **Conflitos na reserva (CT02, RNF01).** A disponibilidade é uma fotografia do momento: entre a consulta e a reserva, outro cliente pode reservar o mesmo horário. A criação da reserva (`POST /reservas`, 6.12) revalida e trava o horário no banco. Se ele não estiver mais livre, a resposta será `409 HORARIO_INDISPONIVEL`; se já tiver começado, `409 HORARIO_PASSADO`. Nesses casos, recarregue a disponibilidade e peça outro horário.
 
 #### 6.11.3 `PATCH /quadras/{quadra_id}/horarios/{horario_id}` — Bloquear, desbloquear ou mudar o preço
 
@@ -479,6 +483,61 @@ Erros:
 - `409 HORARIO_PASSADO`.
 - `409 HORARIO_COM_HISTORICO`: o horário já teve reservas, canceladas ou expiradas, e o histórico precisa ser mantido. Nesse caso, **bloqueie** o horário com o PATCH.
 - `404 HORARIO_NAO_ENCONTRADO`.
+
+### 6.12 `POST /reservas` ✅ — Reservar um horário (cliente, sem login)
+
+Público: **não** exige login nem `X-CSRF-Token`. O cliente escolhe um horário da disponibilidade (6.11.2) e se identifica pelo nome e pelo e-mail. Corpo JSON:
+
+| Campo | Tipo | Obrigatório | Regras |
+|---|---|---|---|
+| `quadra_id` | inteiro | sim | Quadra do horário |
+| `horario_id` | inteiro | sim | `id` de um horário `disponivel` dessa quadra |
+| `quantidade_jogadores` | inteiro | sim | ≥ 1 e até o `limite_jogadores` da quadra (CT04) |
+| `nome` | texto | sim | mesma regra do cadastro de dono (6.4): até 150 caracteres, pelo menos 2 letras, só letras, espaço, apóstrofo, hífen e ponto |
+| `email` | texto | sim | identifica o cliente; gravado em minúsculas |
+| `telefone` | texto | não | DDD + número, ex.: `(31) 99999-9999` |
+| `observacoes` | texto | não | até 300 caracteres |
+
+Resposta **`201`**, `ReservaPublica`:
+
+```json
+{
+  "codigo": "MZ-7K4P2QXA",
+  "status": "aguardando_pagamento",
+  "quantidade_jogadores": 2,
+  "valor_total": 80.0,
+  "observacoes": null,
+  "expira_em": "2026-11-27T15:49:55Z",
+  "criado_em": "2026-11-27T14:49:55Z",
+  "quadra": { "id": 3, "nome": "Quadra Central", "endereco": "Rua das Flores", "numero": "100",
+              "bairro": "Centro", "cidade": "João Monlevade", "estado": "MG" },
+  "horario": { "id": 41, "data": "2026-11-28", "hora_inicio": "10:00", "hora_fim": "11:00" },
+  "cliente": { "nome": "Ana Cliente", "email": "ana@exemplo.com", "telefone": "(31) 98888-7777" }
+}
+```
+
+- **`codigo`** identifica a reserva no pagamento, na consulta e no cancelamento (próximas tarefas). Mostre-o com destaque e peça ao cliente que o guarde. Ele não tem letras e números fáceis de confundir (`0`/`O`, `1`/`I`/`L`).
+- A reserva nasce **`aguardando_pagamento`** e já **ocupa o horário**, que some da disponibilidade. O cliente tem até **`expira_em`** (UTC; padrão de 60 minutos, `RESERVA_PRAZO_PAGAMENTO_MINUTOS`) para pagar; depois disso a reserva expira e o horário volta a ficar livre (CT03, tarefas 15 e 53). Mostre a contagem regressiva convertendo para o horário local.
+- **`valor_total`** é o `preco_efetivo` do horário, e não depende da quantidade de jogadores.
+- **Cliente pelo e-mail (D1):** na primeira reserva, o cliente é criado sem senha. Nas próximas, o mesmo e-mail é reaproveitado, e o nome e o telefone já gravados **não** são alterados: `cliente` na resposta mostra os dados gravados.
+- **Limite diário:** cada cliente pode ter no máximo **2 reservas ativas para a mesma data** (`LIMITE_RESERVAS_DIA_CLIENTE`), somando todas as quadras. Contam as reservas aguardando pagamento, confirmadas e concluídas; as canceladas e expiradas não contam.
+
+Erros, na ordem em que são verificados:
+
+| HTTP | `code` | Quando | Na tela |
+|---|---|---|---|
+| 422 | `VALIDACAO` | Campos inválidos ou ausentes (4.1) | Erro em cada campo |
+| 404 | `HORARIO_NAO_ENCONTRADO` | Horário inexistente, de outra quadra ou de quadra inativa | Voltar à disponibilidade |
+| 409 | `HORARIO_PASSADO` | O horário já começou | Recarregar a disponibilidade |
+| 409 | `HORARIO_INDISPONIVEL` | Outro cliente reservou antes, ou o dono bloqueou (CT02) | Avisar e recarregar a disponibilidade |
+| 422 | `LIMITE_JOGADORES_EXCEDIDO` | `quantidade_jogadores` acima do limite; o corpo traz `limite_jogadores` (CT04) | Erro no campo, com o máximo |
+| 403 | `CLIENTE_INATIVO` | E-mail de um cliente desativado pelo administrador | Mensagem `detail` |
+| 422 | `LIMITE_RESERVAS_DIA` | O cliente já tem 2 reservas ativas nessa data; o corpo traz `limite` | Mensagem `detail` |
+| 409 | `RESERVA_CONFLITO` | Duas primeiras reservas simultâneas com o mesmo e-mail novo (raro) | Repetir o envio |
+
+```json
+422 { "detail": "Esta quadra permite no máximo 4 jogadores.", "code": "LIMITE_JOGADORES_EXCEDIDO", "limite_jogadores": 4 }
+```
 
 ## 7. Fluxos das telas
 
@@ -602,9 +661,25 @@ Hoje a barra de busca filtra uma lista fixa no próprio Flutter, normalizando ac
     → agrupar por data (ex.: abas ou calendário dos próximos 7 dias)
     → cada horário: "HH:MM–HH:MM · R$ preco_efetivo"
     ├─ lista vazia → "Sem horários disponíveis neste período"
-    └─ tocar num horário → formulário da reserva (tarefa 14) com o id do horário
-           └─ 409 HORARIO_INDISPONIVEL / HORARIO_PASSADO → avisar, recarregar a lista
+    └─ tocar num horário → [formulário da reserva] → POST /reservas (sem login)
+           ├─ 422 VALIDACAO → erros nos campos
+           ├─ 422 LIMITE_JOGADORES_EXCEDIDO → erro em "jogadores" com limite_jogadores
+           ├─ 422 LIMITE_RESERVAS_DIA / 403 CLIENTE_INATIVO → mostrar detail
+           ├─ 409 HORARIO_INDISPONIVEL / HORARIO_PASSADO / 404 → avisar, recarregar a lista
+           └─ 201 → [Reserva criada]: codigo em destaque, resumo e contagem até expira_em
+                  → pagamento (tarefa 15)
 ```
+
+### 7.10 Mapeamento de campos — formulário da reserva
+
+| Campo na tela (sugestão) | Widget sugerido | Campo da API |
+|---|---|---|
+| Horário escolhido (só leitura) | resumo "dd/mm · HH:MM–HH:MM · R$" | `quadra_id`, `horario_id` |
+| Quantidade de jogadores | `DropdownButtonFormField` de 1 até `limite_jogadores` da quadra | `quantidade_jogadores` |
+| Nome | `TextFormField` | `nome` |
+| E-mail | `TextFormField` com `TextInputType.emailAddress` | `email` |
+| Telefone (opcional) | `TextFormField` com máscara | `telefone` |
+| Observações (opcional) | `TextFormField` multilinha, `maxLength: 300` | `observacoes` |
 
 ## 8. Endpoints planejados
 
@@ -612,7 +687,6 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Tarefa (EAP) | Funcionalidade | Endpoint previsto |
 |---|---|---|
-| 14 | Criação da reserva (cliente sem login) | `POST /reservas` |
 | 15, 53 | Pagamento simulado e expiração | `POST /reservas/{codigo}/pagamento` |
 | 16, 54 | Cancelamento e estorno | `POST /reservas/{codigo}/cancelamento` |
 | 18, 49 | Consulta de reservas | `GET /reservas/{codigo}`, `GET /quadras/{id}/reservas` |
@@ -623,6 +697,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.9.0 | 27/11/2026 | Criação da reserva pelo cliente sem login (tarefa 14): `POST /reservas` (6.12), que valida o limite de jogadores (CT04), o conflito de horário (CT02) e o limite de 2 reservas ativas por data. Novos códigos `LIMITE_JOGADORES_EXCEDIDO`, `LIMITE_RESERVAS_DIA`, `CLIENTE_INATIVO` e `RESERVA_CONFLITO`. Rótulos de `status_reserva`. Fluxo e mapeamento do formulário da reserva (7.9 e 7.10). **Nome mais rígido**, na reserva e no cadastro de dono: só letras, espaço, apóstrofo, hífen e ponto, com pelo menos 2 letras (antes só recusava nome vazio). |
 | 0.8.0 | 27/11/2026 | Disponibilidade pública (tarefa 52): `GET /quadras/{id}/horarios` passa a aceitar o cliente sem login e mostra só horários disponíveis que ainda não começaram; o dono e o administrador continuam vendo todos (6.11.2). Validação de conflitos para a reserva, com o novo código `409 HORARIO_INDISPONIVEL` (CT02). Fluxo da disponibilidade para o cliente (7.9). |
 | 0.7.0 | 27/11/2026 | Sessão por cookie HttpOnly `muzzi_session` com proteção CSRF (front web), convivendo com o `Authorization: Bearer` (Swagger, testes). O login continua `200` com `access_token` e passa a gravar o cookie e devolver `X-CSRF-Token`. Novas rotas `GET /auth/csrf` e `POST /auth/logout` (6.3.1 e 6.3.2). Novos códigos `403 CSRF_INVALIDO` e `403 ORIGEM_NAO_PERMITIDA`. Front pelo compose da raiz em `localhost:8080`, com `/api/` e `/uploads/` repassados pelo nginx. |
 | 0.6.0 | 27/11/2026 | Gerenciamento de horários (tarefa 20): `POST`, `GET`, `PATCH` e `DELETE` em `/quadras/{id}/horarios` (seção 6.11), com geração em lote, horários ignorados com motivo e preservação dos reservados (CT12); no `PATCH`, `status` é o enum `StatusHorarioAlteravel`. Convenção de data e hora dos horários (local, `HH:MM`). Novos códigos de erro `HORARIO_*`, `PERIODO_SEM_DATAS` e `PERIODO_INVALIDO`. Fluxo e mapeamento da tela de horários (7.7 e 7.8). |

@@ -50,7 +50,7 @@
 | 13 | Implementar consulta dos dados da quadra | 03/11 | 04/11 | 47 | ✅ `GET /quadras`, `GET /quadras/{id}`, `GET /quadras/minhas` |
 | 20 | Implementar gerenciamento da disponibilidade de datas e horários | 05/11 | 05/11 | 13 | ✅ `POST/GET/PATCH/DELETE /quadras/{id}/horarios` |
 | 52 | Implementar consulta de disponibilidade e validação de conflitos de horário | 06/11 | 06/11 | 20 | ✅ |
-| 14 | Implementar criação da reserva e validação do limite de jogadores | 09/11 | 10/11 | 52 | ⬜ |
+| 14 | Implementar criação da reserva e validação do limite de jogadores | 09/11 | 10/11 | 52 | ✅ |
 | 15 | Implementar controle do pagamento/garantia e atualização do status da reserva | 11/11 | 11/11 | 14 | ⬜ |
 | 53 | Implementar expiração automática da reserva após uma hora sem pagamento e liberação do horário | 12/11 | 12/11 | 15 | ⬜ |
 | 16 | Implementar cancelamento da reserva e aplicação da regra de 24 horas | 12/11 | 13/11 | 15 | ⬜ |
