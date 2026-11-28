@@ -1,30 +1,44 @@
-"""Reserva feita pelo cliente sem login (tarefa 14 — HU01, CT01, CT02, CT04).
+"""Reserva do cliente sem login: criação (tarefa 14 — HU01, CT01, CT02, CT04) e pagamento
+(tarefa 15 — CT01, CT13).
 
 A reserva nasce ``aguardando_pagamento`` e já ocupa o horário (``reservado``), para que
 ninguém mais o reserve enquanto o cliente paga. O prazo para pagar fica em ``expira_em``
-(``RESERVA_PRAZO_PAGAMENTO_MINUTOS``); o pagamento e a expiração são as tarefas 15 e 53.
+(``RESERVA_PRAZO_PAGAMENTO_MINUTOS``). Com o pagamento aprovado, a reserva vira
+``confirmada``; vencido o prazo, ``expirada``, e o horário volta a ficar livre (CT03). A rotina
+que expira as reservas sozinha é a tarefa 53.
 """
 
 import secrets
 from datetime import timedelta
 
+from pydantic import TypeAdapter
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.exceptions import AcessoNegadoError, ConflitoError, RegraNegocioError
+from app.core.exceptions import (
+    AcessoNegadoError,
+    ConflitoError,
+    NaoEncontradoError,
+    PagamentoRecusadoError,
+    RegraNegocioError,
+)
 from app.db.base import utcnow
 from app.models import (
     HorarioQuadra,
+    Pagamento,
     PapelUsuario,
     Reserva,
     StatusHorario,
+    StatusPagamento,
     StatusReserva,
     Usuario,
 )
-from app.schemas.reserva import ReservaCriar
+from app.schemas.common import DataHoraUTC
+from app.schemas.reserva import PagamentoCriar, ReservaCriar
 from app.services import horario_service
+from app.services.provedor_pagamento import obter_provedor
 
 # Reservas que ocupam o horário e contam no limite diário do cliente.
 STATUS_ATIVOS = (
@@ -135,3 +149,95 @@ def criar_reserva(db: Session, dados: ReservaCriar) -> Reserva:
             code="RESERVA_CONFLITO",
         ) from None
     return reserva
+
+
+# --- Pagamento (tarefa 15) ------------------------------------------------------------------
+
+_MOTIVO_STATUS = {
+    StatusReserva.CONFIRMADA: ("Esta reserva já está paga.", "RESERVA_JA_CONFIRMADA"),
+    StatusReserva.EXPIRADA: (
+        "O prazo para pagar esta reserva terminou. Faça uma nova reserva.",
+        "RESERVA_EXPIRADA",
+    ),
+    StatusReserva.CANCELADA: ("Esta reserva foi cancelada.", "RESERVA_CANCELADA"),
+    StatusReserva.CONCLUIDA: ("Esta reserva já foi concluída.", "RESERVA_CONCLUIDA"),
+}
+
+
+def obter_reserva_por_codigo(db: Session, codigo: str, *, travar: bool = False) -> Reserva:
+    """Busca pelo código (sem diferenciar maiúsculas e espaços nas pontas). ``travar`` faz
+    ``SELECT ... FOR UPDATE``, para que dois pagamentos da mesma reserva não corram juntos."""
+    consulta = select(Reserva).where(Reserva.codigo == codigo.strip().upper())
+    if travar:
+        consulta = consulta.with_for_update()
+    reserva = db.scalar(consulta)
+    if reserva is None:
+        raise NaoEncontradoError("Reserva não encontrada.", code="RESERVA_NAO_ENCONTRADA")
+    return reserva
+
+
+def prazo_de_pagamento_vencido(reserva: Reserva) -> bool:
+    return (
+        reserva.status == StatusReserva.AGUARDANDO_PAGAMENTO
+        and reserva.expira_em is not None
+        and reserva.expira_em <= utcnow()
+    )
+
+
+def expirar_reserva(reserva: Reserva) -> None:
+    """Marca a reserva como expirada e libera o horário (CT03). Não faz commit."""
+    reserva.status = StatusReserva.EXPIRADA
+    if reserva.horario.status == StatusHorario.RESERVADO:
+        reserva.horario.status = StatusHorario.DISPONIVEL
+
+
+def pagar_reserva(db: Session, codigo: str, dados: PagamentoCriar) -> tuple[Pagamento, Reserva]:
+    """Cobra o valor da reserva pelo provedor de pagamento.
+
+    - Aprovado: grava o pagamento ``pago`` e confirma a reserva (CT01).
+    - Recusado: grava o pagamento ``falhou``, mantém a reserva aguardando pagamento e responde
+      ``402 PAGAMENTO_RECUSADO`` (CT13). O cliente pode tentar de novo até ``expira_em``.
+    - Prazo vencido: expira a reserva na hora, libera o horário e responde
+      ``409 RESERVA_EXPIRADA``, mesmo que a rotina de expiração (tarefa 53) ainda não tenha
+      passado.
+    """
+    reserva = obter_reserva_por_codigo(db, codigo, travar=True)
+
+    if prazo_de_pagamento_vencido(reserva):
+        expirar_reserva(reserva)
+        db.commit()
+    if reserva.status != StatusReserva.AGUARDANDO_PAGAMENTO:
+        detail, code = _MOTIVO_STATUS[reserva.status]
+        raise ConflitoError(detail, code=code)
+
+    resultado = obter_provedor().cobrar(
+        referencia=reserva.codigo,
+        valor=reserva.valor_total,
+        metodo=dados.metodo,
+        resultado_simulado=dados.resultado_simulado,
+    )
+    agora = utcnow()
+    pagamento = Pagamento(
+        reserva=reserva,
+        metodo=dados.metodo,
+        valor=reserva.valor_total,
+        status=StatusPagamento.PAGO if resultado.aprovado else StatusPagamento.FALHOU,
+        codigo_transacao=resultado.codigo_transacao,
+        pago_em=agora if resultado.aprovado else None,
+    )
+    db.add(pagamento)
+    if resultado.aprovado:
+        reserva.status = StatusReserva.CONFIRMADA
+        reserva.confirmada_em = agora
+    db.commit()
+
+    if not resultado.aprovado:
+        raise PagamentoRecusadoError(
+            "O pagamento não foi aprovado e a reserva não foi confirmada. "
+            "Tente novamente ou use outro método antes do fim do prazo.",
+            extra={
+                "motivo": resultado.motivo,
+                "expira_em": TypeAdapter(DataHoraUTC).dump_python(reserva.expira_em, mode="json"),
+            },
+        )
+    return pagamento, reserva

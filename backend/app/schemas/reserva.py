@@ -4,10 +4,11 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models.enums import StatusReserva
+from app.models.enums import MetodoPagamento, StatusPagamento, StatusReserva
 from app.schemas.common import DataHoraUTC, Dinheiro
 from app.schemas.horario import Hora
 from app.schemas.usuario import Email, Nome, Telefone
+from app.services.provedor_pagamento import ResultadoSimulado
 
 
 class ReservaCriar(BaseModel):
@@ -71,7 +72,38 @@ class ReservaPublica(BaseModel):
     valor_total: Dinheiro
     observacoes: str | None
     expira_em: DataHoraUTC | None  # prazo para pagar; depois disso a reserva expira (CT03)
+    confirmada_em: DataHoraUTC | None  # quando o pagamento foi aprovado (CT01)
     criado_em: DataHoraUTC
     quadra: QuadraDaReserva
     horario: HorarioDaReserva
     cliente: ClienteDaReserva
+
+
+class PagamentoCriar(BaseModel):
+    """Corpo de POST /reservas/{codigo}/pagamento. O pagamento é simulado: nenhum dado de
+    cartão é enviado."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metodo: MetodoPagamento
+    resultado_simulado: ResultadoSimulado = Field(
+        default="aprovado",
+        description="Só no pagamento simulado: 'recusado' demonstra um pagamento não aprovado "
+        "(CT13).",
+    )
+
+
+class PagamentoPublico(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    codigo_transacao: str | None
+    metodo: MetodoPagamento
+    valor: Dinheiro
+    status: StatusPagamento
+    pago_em: DataHoraUTC | None
+    criado_em: DataHoraUTC
+
+
+class PagamentoRealizado(BaseModel):
+    pagamento: PagamentoPublico
+    reserva: ReservaPublica

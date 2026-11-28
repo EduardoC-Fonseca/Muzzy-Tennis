@@ -52,6 +52,11 @@ class RegraNegocioError(AppError):
     code = "REGRA_NEGOCIO"
 
 
+class PagamentoRecusadoError(AppError):
+    status_code = status.HTTP_402_PAYMENT_REQUIRED
+    code = "PAGAMENTO_RECUSADO"
+
+
 class NaoAutenticadoError(AppError):
     status_code = status.HTTP_401_UNAUTHORIZED
     code = "NAO_AUTENTICADO"

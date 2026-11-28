@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = []
 
     reserva_prazo_pagamento_minutos: int = 60
+    pagamento_provedor: Literal["simulado"] = "simulado"  # decisão: pagamento simulado
     cancelamento_antecedencia_horas: int = 24
     estorno_percentual_dentro_prazo: int = 100  # P04
     duracao_slot_minutos: int = 60  # P07: horários de 1 hora
