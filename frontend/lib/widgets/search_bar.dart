@@ -2,6 +2,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
 import 'package:muzzi_tennis/models/tipo_superficie.dart';
+import 'package:muzzi_tennis/services/quadras_service.dart';
+import 'package:muzzi_tennis/widgets/warning_app_snackbar.dart';
 
 class SearchBarMuzziTennis extends StatefulWidget {
   const SearchBarMuzziTennis({super.key});
@@ -13,120 +15,134 @@ class SearchBarMuzziTennis extends StatefulWidget {
 class _BarraPesquisaState extends State<SearchBarMuzziTennis> {
   String cidade = '';
   TipoSuperficie? superficieSelecionada;
+  final _quadraService = QuadraService();
+  bool _buscando = false;
 
-  final quadras = [
-    {
-      'nome': 'Quadra Central',
-      'cidade': 'João Monlevade',
-      'superficie': TipoSuperficie.saibro,
-    },
-    {
-      'nome': 'Arena Tennis',
-      'cidade': 'Belo Horizonte',
-      'superficie': TipoSuperficie.rapida,
-    },
-    {
-      'nome': 'Clube Tennis',
-      'cidade': 'João Monlevade',
-      'superficie': TipoSuperficie.rapida,
-    },
-  ];
+  Future<void> _buscarQuadras() async {
+    setState(() {
+      _buscando = true;
+    });
 
-  String normalizarCidade(String texto) {
-  return texto
-      .toLowerCase()
-      .trim()
-      .replaceAll(RegExp(r'[áàâãä]'), 'a')
-      .replaceAll(RegExp(r'[éèêë]'), 'e')
-      .replaceAll(RegExp(r'[íìîï]'), 'i')
-      .replaceAll(RegExp(r'[óòôõö]'), 'o')
-      .replaceAll(RegExp(r'[úùûü]'), 'u')
-      .replaceAll('ç', 'c')
-      .replaceAll(RegExp(r'\s+'), ' ');
+    try {
+      final resultados = await _quadraService.buscarQuadras(
+        cidade: cidade,
+        superficie: superficieSelecionada,
+      );
+      if (!mounted) return;
+      debugPrint('Quadras encontradas: ${resultados.length}');
+      for (final quadra in resultados) {
+        debugPrint('Quadra: ${quadra['nome']}');
+      }
+    } catch (erro) {
+      if (!mounted) return;
+      final mensagem = erro.toString().replaceFirst('Exception: ', '');
+      AppSnackBar.erro(context, mensagem);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _buscando = false;
+        });
+      }
+    }
   }
 
-  @override 
-  Widget build(BuildContext context){
+  String normalizarCidade(String texto) {
+    return texto
+        .toLowerCase()
+        .trim()
+        .replaceAll(RegExp(r'[áàâãä]'), 'a')
+        .replaceAll(RegExp(r'[éèêë]'), 'e')
+        .replaceAll(RegExp(r'[íìîï]'), 'i')
+        .replaceAll(RegExp(r'[óòôõö]'), 'o')
+        .replaceAll(RegExp(r'[úùûü]'), 'u')
+        .replaceAll('ç', 'c')
+        .replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
-        SizedBox(
+        Container(
           width: 350,
-          child: TextField(
-          onChanged: (valor){ 
-            setState(() {
-              cidade = valor;
-            });
-          },
-          decoration: const InputDecoration(
-            labelText: 'Cidade',
-            hintText: 'Digite a cidade desejada',
-            prefixIcon: Icon(Icons.map_outlined),
-            border: OutlineInputBorder(),
-          ),
-        ),
-        ),  
-        SizedBox(
-          width: 250,
-          child: DropdownButtonFormField<TipoSuperficie>(
-            initialValue: superficieSelecionada,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Superfície',
-              border: OutlineInputBorder(),
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppTheme.textoCinza),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(5),
+              bottomLeft: Radius.circular(5),
             ),
-            hint: const Text('Qualquer tipo'),
-            items: [
-              const DropdownMenuItem<TipoSuperficie>(
-                value: null,
-                child: Text('Qualquer tipo'),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.map),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  onChanged: (valor) {
+                    setState(() {
+                      cidade = valor;
+                    });
+                  },
+                  decoration: const InputDecoration.collapsed(
+                    hintText: 'Cidade',
+                  ),
+                ),
               ),
-              ...TipoSuperficie.values.map((tipo) {
-                return DropdownMenuItem<TipoSuperficie>(
-                  value: tipo,
-                  child: Text(tipo.descricao),
-                );
-              }),
             ],
-            onChanged: (valor) {
-              setState(() {
-                superficieSelecionada = valor;
-              });
-            },
           ),
         ),
-        const SizedBox(width: 16),
+        Container(
+          width: 250,
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: const BoxDecoration(
+            border: Border(
+              top: BorderSide(color: AppTheme.textoCinza),
+              right: BorderSide(color: AppTheme.textoCinza),
+              bottom: BorderSide(color: AppTheme.textoCinza),
+            ),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<TipoSuperficie>(
+              value: superficieSelecionada,
+              isExpanded: true,
+              hint: const Text('Qualquer tipo'),
+              items: [
+                const DropdownMenuItem<TipoSuperficie>(
+                  value: null,
+                  child: Text('Qualquer tipo'),
+                ),
+                ...TipoSuperficie.values.map((tipo) {
+                  return DropdownMenuItem<TipoSuperficie>(
+                    value: tipo,
+                    child: Text(tipo.descricao),
+                  );
+                }),
+              ],
+              onChanged: (valor) {
+                setState(() {
+                  superficieSelecionada = valor;
+                });
+              },
+            ),
+          ),
+        ),
         SizedBox(
           height: 50,
           child: ElevatedButton.icon(
-            onPressed: () {
-              final resultados = quadras.where((quadra) {
-                final cidadeQuadra = quadra['cidade'] as String;
-                final superficieQuadra = quadra['superficie'];
-                final cidadeNormalizada = normalizarCidade(cidade);
-                final cidadeQuadraNormalizada = normalizarCidade(cidadeQuadra);
-                final correspondeCidade = cidadeNormalizada.split(' ').every((palavra) => cidadeQuadraNormalizada.contains(palavra));
-                final correspondeSuperficie = superficieSelecionada == null || superficieQuadra == superficieSelecionada;
-                return correspondeCidade && correspondeSuperficie;
-              }).toList();
-              Navigator.pushNamed(
-                context,
-                '/quadras',
-                arguments: resultados,
-              );
-
-              debugPrint('Quadras encontradas: ${resultados.length}');
-
-              for (final quadra in resultados) {
-                debugPrint('Quadra: ${quadra['nome']}');
-              }
-            },
+            onPressed: _buscando ? null : _buscarQuadras,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.verdeMuzziTennis,
               foregroundColor: AppTheme.fundoPreto,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 15),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.only(
+                  topRight: Radius.circular(5),
+                  bottomRight: Radius.circular(5),
+                ),
               ),
               textStyle: GoogleFonts.barlowCondensed(
                 fontSize: 18,
@@ -138,7 +154,7 @@ class _BarraPesquisaState extends State<SearchBarMuzziTennis> {
             label: const Text('BUSCAR QUADRAS'),
           ),
         ),
-      ]
+      ],
     );
   }
 }
