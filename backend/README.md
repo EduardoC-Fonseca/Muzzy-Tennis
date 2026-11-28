@@ -91,6 +91,7 @@ Abra <http://localhost:8000/docs>. O contrato de cada endpoint está em [`docs/i
     - `DELETE .../horarios/{horario_id}` remove um horário livre.
 12. **Disponibilidade (tarefa 52):** bloqueie um dos horários (passo 11) e saia do login (`POST /api/auth/logout`, depois Authorize → *Logout*). `GET /api/quadras/{quadra_id}/horarios` mostra só os horários disponíveis, sem o bloqueado. Com `status = bloqueado`: `403`. Logado como dono, a mesma rota mostra todos os status.
 13. **Reserva (tarefa 14):** sem login, `POST /api/reservas` com `{"quadra_id": <id>, "horario_id": <id de um horário disponível>, "quantidade_jogadores": 2, "nome": "Ana Cliente", "email": "ana@muzzi.local"}`. Esperado: `201`, com o `codigo` (ex.: `MZ-7K4P2QXA`), `status = aguardando_pagamento` e `expira_em` uma hora depois. O horário some da disponibilidade (passo 12). Repetir o mesmo horário dá `409 HORARIO_INDISPONIVEL`; mais jogadores que o limite da quadra dá `422 LIMITE_JOGADORES_EXCEDIDO`; uma terceira reserva do mesmo e-mail na mesma data dá `422 LIMITE_RESERVAS_DIA`.
+14. **Pagamento (tarefa 15):** `POST /api/reservas/{codigo}/pagamento` com `{"metodo": "pix", "resultado_simulado": "recusado"}`. Esperado: `402 PAGAMENTO_RECUSADO`, com a reserva ainda aguardando pagamento. Repita com `{"metodo": "pix"}`: `201`, com o pagamento `pago` e a reserva `confirmada`. Um terceiro envio dá `409 RESERVA_JA_CONFIRMADA`.
 
 ## Acessar o banco (DBeaver ou outro cliente)
 

@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.9.0 · **Última atualização:** 27/11/2026
+**Versão do contrato:** 0.10.0 · **Última atualização:** 28/11/2026
 
 ---
 
@@ -45,7 +45,7 @@ Recomendação: centralizar a URL base num único lugar do app (ex.: `const apiB
 
 | Perfil | Faz login? | Como acessa |
 |---|---|---|
-| `cliente` | **Não** | Reserva informando os dados de identificação (próximas tarefas). |
+| `cliente` | **Não** | Reserva e paga informando os dados de identificação e o código da reserva (6.12 e 6.13). |
 | `dono_quadra` | Sim | Cria a própria conta em `POST /auth/registro` (ver 6.4) e depois faz login. Sessão JWT. |
 | `administrador` | Sim | Conta criada só pela equipe, por script (não há cadastro público). Sessão JWT. |
 
@@ -126,6 +126,11 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | 422 | `LIMITE_RESERVAS_DIA` | Cliente com 2 reservas ativas na mesma data; traz `limite` | Mensagem `detail` |
 | 403 | `CLIENTE_INATIVO` | Reserva com o e-mail de um cliente desativado | Mensagem `detail` |
 | 409 | `RESERVA_CONFLITO` | Duas primeiras reservas simultâneas com o mesmo e-mail novo (raro) | Repetir o envio |
+| 402 | `PAGAMENTO_RECUSADO` | Pagamento não aprovado (CT13, ver 6.13) | Mostrar `detail` e oferecer nova tentativa |
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente | Pedir para conferir o código |
+| 409 | `RESERVA_EXPIRADA` | Prazo para pagar terminou (CT03); o horário foi liberado | Reservar de novo |
+| 409 | `RESERVA_JA_CONFIRMADA` | Pagamento de uma reserva já paga | Mostrar a reserva confirmada |
+| 409 | `RESERVA_CANCELADA` / `RESERVA_CONCLUIDA` | Pagamento de reserva cancelada ou concluída | Mostrar `detail` |
 | 409 | `HORARIO_COM_HISTORICO` | Remover um horário que já teve reservas (canceladas ou expiradas) | Sugerir bloquear o horário |
 | 409 | `HORARIO_JA_CADASTRADO` | Geração simultânea criou o mesmo horário (raro) | Repetir a operação |
 | 422 | `PERIODO_SEM_DATAS` | Nenhuma data do período cai nos dias da semana escolhidos | Mensagem no formulário |
@@ -143,8 +148,8 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | `tipo_piso` | `saibro`, `rapida`, `grama`, `sintetico` | Saibro, Rápida, Grama, Sintética |
 | `status_horario` | `disponivel`, `reservado`, `bloqueado` | Disponível, Reservado, Bloqueado |
 | `status_reserva` | `aguardando_pagamento`, `confirmada`, `cancelada`, `expirada`, `concluida` | Aguardando pagamento, Confirmada, Cancelada, Expirada, Concluída |
-| `status_pagamento` | `pendente`, `pago`, `falhou`, `estornado`, `estornado_parcialmente` | *(próximas tarefas)* |
-| `metodo_pagamento` | `pix`, `cartao_credito`, `cartao_debito` | *(próximas tarefas)* |
+| `status_pagamento` | `pendente`, `pago`, `falhou`, `estornado`, `estornado_parcialmente` | Pendente, Pago, Recusado, Estornado, Estornado parcialmente |
+| `metodo_pagamento` | `pix`, `cartao_credito`, `cartao_debito` | Pix, Cartão de crédito, Cartão de débito |
 | `status_estorno` | `pendente`, `processado`, `recusado` | *(próximas tarefas)* |
 
 > ⚠️ **Pendência P01** ([`pendencias.md`](pendencias.md)): o enum `TipoSuperficie` do Flutter (`saibro`, `dura`, `gramaSintetica`, `carpete`) **não** corresponde a `tipo_piso`. Sugestão de substituição:
@@ -508,6 +513,7 @@ Resposta **`201`**, `ReservaPublica`:
   "valor_total": 80.0,
   "observacoes": null,
   "expira_em": "2026-11-27T15:49:55Z",
+  "confirmada_em": null,
   "criado_em": "2026-11-27T14:49:55Z",
   "quadra": { "id": 3, "nome": "Quadra Central", "endereco": "Rua das Flores", "numero": "100",
               "bairro": "Centro", "cidade": "João Monlevade", "estado": "MG" },
@@ -516,8 +522,8 @@ Resposta **`201`**, `ReservaPublica`:
 }
 ```
 
-- **`codigo`** identifica a reserva no pagamento, na consulta e no cancelamento (próximas tarefas). Mostre-o com destaque e peça ao cliente que o guarde. Ele não tem letras e números fáceis de confundir (`0`/`O`, `1`/`I`/`L`).
-- A reserva nasce **`aguardando_pagamento`** e já **ocupa o horário**, que some da disponibilidade. O cliente tem até **`expira_em`** (UTC; padrão de 60 minutos, `RESERVA_PRAZO_PAGAMENTO_MINUTOS`) para pagar; depois disso a reserva expira e o horário volta a ficar livre (CT03, tarefas 15 e 53). Mostre a contagem regressiva convertendo para o horário local.
+- **`codigo`** identifica a reserva no pagamento (6.13) e, nas próximas tarefas, na consulta e no cancelamento. Mostre-o com destaque e peça ao cliente que o guarde. Ele não tem letras e números fáceis de confundir (`0`/`O`, `1`/`I`/`L`).
+- A reserva nasce **`aguardando_pagamento`** e já **ocupa o horário**, que some da disponibilidade. O cliente tem até **`expira_em`** (UTC; padrão de 60 minutos, `RESERVA_PRAZO_PAGAMENTO_MINUTOS`) para pagar; depois disso a reserva expira e o horário volta a ficar livre (CT03). Hoje a expiração acontece quando alguém tenta pagar depois do prazo (6.13); a rotina automática é a tarefa 53. Mostre a contagem regressiva convertendo para o horário local.
 - **`valor_total`** é o `preco_efetivo` do horário, e não depende da quantidade de jogadores.
 - **Cliente pelo e-mail (D1):** na primeira reserva, o cliente é criado sem senha. Nas próximas, o mesmo e-mail é reaproveitado, e o nome e o telefone já gravados **não** são alterados: `cliente` na resposta mostra os dados gravados.
 - **Limite diário:** cada cliente pode ter no máximo **2 reservas ativas para a mesma data** (`LIMITE_RESERVAS_DIA_CLIENTE`), somando todas as quadras. Contam as reservas aguardando pagamento, confirmadas e concluídas; as canceladas e expiradas não contam.
@@ -534,10 +540,58 @@ Erros, na ordem em que são verificados:
 | 403 | `CLIENTE_INATIVO` | E-mail de um cliente desativado pelo administrador | Mensagem `detail` |
 | 422 | `LIMITE_RESERVAS_DIA` | O cliente já tem 2 reservas ativas nessa data; o corpo traz `limite` | Mensagem `detail` |
 | 409 | `RESERVA_CONFLITO` | Duas primeiras reservas simultâneas com o mesmo e-mail novo (raro) | Repetir o envio |
+| 402 | `PAGAMENTO_RECUSADO` | Pagamento não aprovado (CT13, ver 6.13) | Mostrar `detail` e oferecer nova tentativa |
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente | Pedir para conferir o código |
+| 409 | `RESERVA_EXPIRADA` | Prazo para pagar terminou (CT03); o horário foi liberado | Reservar de novo |
+| 409 | `RESERVA_JA_CONFIRMADA` | Pagamento de uma reserva já paga | Mostrar a reserva confirmada |
+| 409 | `RESERVA_CANCELADA` / `RESERVA_CONCLUIDA` | Pagamento de reserva cancelada ou concluída | Mostrar `detail` |
 
 ```json
 422 { "detail": "Esta quadra permite no máximo 4 jogadores.", "code": "LIMITE_JOGADORES_EXCEDIDO", "limite_jogadores": 4 }
 ```
+
+### 6.13 `POST /reservas/{codigo}/pagamento` ✅ — Pagar a reserva (simulado, sem login)
+
+Público: não exige login nem `X-CSRF-Token`. O `codigo` é o recebido na criação (6.12), sem diferenciar maiúsculas. O pagamento é **simulado**: nenhum dado de cartão é enviado nem guardado, e nenhum serviço externo é chamado. Corpo JSON:
+
+| Campo | Tipo | Obrigatório | Regras |
+|---|---|---|---|
+| `metodo` | enum `metodo_pagamento` | sim | `pix`, `cartao_credito` ou `cartao_debito` |
+| `resultado_simulado` | `"aprovado"` ou `"recusado"` | não | Padrão `"aprovado"`. Envie `"recusado"` para demonstrar um pagamento não aprovado (CT13) |
+
+Resposta **`201`** com o pagamento aprovado e a reserva **`confirmada`** (CT01):
+
+```json
+{
+  "pagamento": { "codigo_transacao": "SIM-3F9A1C...", "metodo": "pix", "valor": 80.0,
+                 "status": "pago", "pago_em": "2026-11-27T15:02:10Z", "criado_em": "2026-11-27T15:02:10Z" },
+  "reserva": { "codigo": "MZ-7K4P2QXA", "status": "confirmada", "confirmada_em": "2026-11-27T15:02:10Z", "...": "..." }
+}
+```
+
+- O valor cobrado é sempre o `valor_total` da reserva.
+- `reserva` é a mesma `ReservaPublica` de 6.12, que ganhou o campo **`confirmada_em`** (nulo até o pagamento ser aprovado).
+
+**Pagamento recusado (CT13):** a resposta é **`402 PAGAMENTO_RECUSADO`**. A reserva **não** é confirmada e continua `aguardando_pagamento`, ocupando o horário. O cliente pode tentar de novo, com o mesmo método ou outro, até `expira_em`:
+
+```json
+402 { "detail": "O pagamento não foi aprovado e a reserva não foi confirmada. Tente novamente ou use outro método antes do fim do prazo.",
+      "code": "PAGAMENTO_RECUSADO", "motivo": "Pagamento recusado pela operadora (simulação).", "expira_em": "2026-11-27T15:49:55Z" }
+```
+
+**Prazo vencido (CT03):** se `expira_em` já passou, a reserva vira `expirada` na hora, o horário volta para a disponibilidade e a resposta é `409 RESERVA_EXPIRADA`. Nada é cobrado. O cliente precisa fazer uma nova reserva.
+
+Erros:
+
+| HTTP | `code` | Quando | Na tela |
+|---|---|---|---|
+| 402 | `PAGAMENTO_RECUSADO` | Pagamento não aprovado (CT13); traz `motivo` e `expira_em` | Mostrar `detail` e oferecer nova tentativa |
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código inexistente | Pedir para conferir o código |
+| 409 | `RESERVA_EXPIRADA` | Prazo para pagar terminou (CT03) | Voltar à disponibilidade para reservar de novo |
+| 409 | `RESERVA_JA_CONFIRMADA` | A reserva já está paga | Mostrar a reserva confirmada |
+| 409 | `RESERVA_CANCELADA` | A reserva foi cancelada | Mostrar `detail` |
+| 409 | `RESERVA_CONCLUIDA` | A reserva já foi concluída | Mostrar `detail` |
+| 422 | `VALIDACAO` | `metodo` ausente ou inválido, ou campo desconhecido (ex.: número de cartão) | Erro no campo |
 
 ## 7. Fluxos das telas
 
@@ -667,8 +721,20 @@ Hoje a barra de busca filtra uma lista fixa no próprio Flutter, normalizando ac
            ├─ 422 LIMITE_RESERVAS_DIA / 403 CLIENTE_INATIVO → mostrar detail
            ├─ 409 HORARIO_INDISPONIVEL / HORARIO_PASSADO / 404 → avisar, recarregar a lista
            └─ 201 → [Reserva criada]: codigo em destaque, resumo e contagem até expira_em
-                  → pagamento (tarefa 15)
+                  → [Pagamento]
 ```
+
+### 7.11 Pagamento da reserva
+
+```
+[Reserva criada] → escolher método (Pix, crédito, débito) → POST /reservas/{codigo}/pagamento
+    ├─ 201 → [Reserva confirmada]: código, quadra, data e hora, valor pago
+    ├─ 402 PAGAMENTO_RECUSADO → "Pagamento não aprovado" + tentar de novo (até expira_em)
+    ├─ 409 RESERVA_EXPIRADA → "O prazo terminou" → voltar à disponibilidade
+    └─ 409 RESERVA_JA_CONFIRMADA → mostrar a reserva confirmada
+```
+
+Enquanto o pagamento for simulado, a tela pode ter uma opção de demonstração, como um interruptor "Simular recusa", que envia `resultado_simulado: "recusado"`.
 
 ### 7.10 Mapeamento de campos — formulário da reserva
 
@@ -687,7 +753,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Tarefa (EAP) | Funcionalidade | Endpoint previsto |
 |---|---|---|
-| 15, 53 | Pagamento simulado e expiração | `POST /reservas/{codigo}/pagamento` |
+| 53 | Expiração automática das reservas não pagas | sem endpoint: rotina periódica no backend |
 | 16, 54 | Cancelamento e estorno | `POST /reservas/{codigo}/cancelamento` |
 | 18, 49 | Consulta de reservas | `GET /reservas/{codigo}`, `GET /quadras/{id}/reservas` |
 | 19, 21, 55 | Gestão de usuários (admin) | `GET /usuarios`, `PATCH /usuarios/{id}/status` |
@@ -697,6 +763,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.10.0 | 28/11/2026 | Pagamento simulado da reserva (tarefa 15): `POST /reservas/{codigo}/pagamento` (6.13). Aprovado, confirma a reserva (CT01); recusado, responde `402 PAGAMENTO_RECUSADO` e mantém a reserva aguardando (CT13); prazo vencido, expira a reserva e libera o horário (CT03). `ReservaPublica` ganha `confirmada_em`. Novos códigos `PAGAMENTO_RECUSADO`, `RESERVA_NAO_ENCONTRADA`, `RESERVA_EXPIRADA`, `RESERVA_JA_CONFIRMADA`, `RESERVA_CANCELADA` e `RESERVA_CONCLUIDA`. Rótulos de `status_pagamento` e `metodo_pagamento`. Fluxo 7.11. |
 | 0.9.0 | 27/11/2026 | Criação da reserva pelo cliente sem login (tarefa 14): `POST /reservas` (6.12), que valida o limite de jogadores (CT04), o conflito de horário (CT02) e o limite de 2 reservas ativas por data. Novos códigos `LIMITE_JOGADORES_EXCEDIDO`, `LIMITE_RESERVAS_DIA`, `CLIENTE_INATIVO` e `RESERVA_CONFLITO`. Rótulos de `status_reserva`. Fluxo e mapeamento do formulário da reserva (7.9 e 7.10). **Nome mais rígido**, na reserva e no cadastro de dono: só letras, espaço, apóstrofo, hífen e ponto, com pelo menos 2 letras (antes só recusava nome vazio). |
 | 0.8.0 | 27/11/2026 | Disponibilidade pública (tarefa 52): `GET /quadras/{id}/horarios` passa a aceitar o cliente sem login e mostra só horários disponíveis que ainda não começaram; o dono e o administrador continuam vendo todos (6.11.2). Validação de conflitos para a reserva, com o novo código `409 HORARIO_INDISPONIVEL` (CT02). Fluxo da disponibilidade para o cliente (7.9). |
 | 0.7.0 | 27/11/2026 | Sessão por cookie HttpOnly `muzzi_session` com proteção CSRF (front web), convivendo com o `Authorization: Bearer` (Swagger, testes). O login continua `200` com `access_token` e passa a gravar o cookie e devolver `X-CSRF-Token`. Novas rotas `GET /auth/csrf` e `POST /auth/logout` (6.3.1 e 6.3.2). Novos códigos `403 CSRF_INVALIDO` e `403 ORIGEM_NAO_PERMITIDA`. Front pelo compose da raiz em `localhost:8080`, com `/api/` e `/uploads/` repassados pelo nginx. |
