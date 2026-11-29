@@ -4,11 +4,13 @@ import 'package:muzzi_tennis/core/app_theme.dart';
 
 class AppFooter extends StatelessWidget {
   final VoidCallback? onComoFunciona;
+  final VoidCallback? onSobreNos;
 
-  const AppFooter({
-    super.key,
-    this.onComoFunciona,
-  });
+    const AppFooter({
+      super.key,
+      this.onComoFunciona,
+      this.onSobreNos,
+    });
 
   @override
   Widget build(BuildContext context) {
@@ -54,11 +56,20 @@ class AppFooter extends StatelessWidget {
             runSpacing: 8,
             alignment: WrapAlignment.end,
             children: [
-              Text(
-                'Sobre nós',
-                style: GoogleFonts.barlow(
-                  fontSize: 14,
-                  color: AppTheme.textoCinza,
+              TextButton(
+                onPressed: onSobreNos,
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: AppTheme.textoCinza,
+                ),
+                child: Text(
+                  'Sobre nós',
+                  style: GoogleFonts.barlow(
+                    color: AppTheme.textoCinza,
+                    fontSize: 14,
+                  ),
                 ),
               ),
               TextButton(
