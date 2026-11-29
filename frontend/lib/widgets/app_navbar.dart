@@ -29,7 +29,11 @@ class AppNavebar extends StatelessWidget {
     final rotaAtual = ModalRoute.of(context)?.settings.name ?? '/';
 
     void voltarInicio() {
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/',
+        (route) => false,
+      );
     }
 
     void navegar(String rota) {
