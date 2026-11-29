@@ -98,6 +98,7 @@ def test_cancela_reserva_confirmada_com_antecedencia(client, db, reservar, email
         "percentual_estorno": 100.0,
         "valor_estorno": 80.0,
         "cancelado_em": corpo["cancelamento"]["cancelado_em"],
+        "estornos": corpo["cancelamento"]["estornos"],
     }
     assert corpo["cancelamento"]["cancelado_em"].endswith("Z")
 
