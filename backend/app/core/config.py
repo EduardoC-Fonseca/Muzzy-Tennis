@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = []
 
     reserva_prazo_pagamento_minutos: int = 60
+    # De quantos em quantos segundos a API expira as reservas vencidas (tarefa 53); 0 desliga.
+    expiracao_intervalo_segundos: int = Field(default=60, ge=0)
     pagamento_provedor: Literal["simulado"] = "simulado"  # decisão: pagamento simulado
     cancelamento_antecedencia_horas: int = 24
     estorno_percentual_dentro_prazo: int = 100  # P04

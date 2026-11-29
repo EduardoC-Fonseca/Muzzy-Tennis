@@ -4,12 +4,14 @@
 A reserva nasce ``aguardando_pagamento`` e já ocupa o horário (``reservado``), para que
 ninguém mais o reserve enquanto o cliente paga. O prazo para pagar fica em ``expira_em``
 (``RESERVA_PRAZO_PAGAMENTO_MINUTOS``). Com o pagamento aprovado, a reserva vira
-``confirmada``; vencido o prazo, ``expirada``, e o horário volta a ficar livre (CT03). A rotina
-que expira as reservas sozinha é a tarefa 53.
+``confirmada``; vencido o prazo, ``expirada``, e o horário volta a ficar livre (CT03). Quem
+expira as reservas vencidas é a rotina ``expirar_reservas_vencidas`` (tarefa 53), executada
+periodicamente pela API (``app.core.agendador``) ou pelo script ``app.scripts.expirar_reservas``.
 """
 
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
+from decimal import Decimal
 
 from pydantic import TypeAdapter
 from sqlalchemy import func, select
@@ -24,8 +26,10 @@ from app.core.exceptions import (
     PagamentoRecusadoError,
     RegraNegocioError,
 )
+from app.core.tempo import agora_local
 from app.db.base import utcnow
 from app.models import (
+    Cancelamento,
     HorarioQuadra,
     Pagamento,
     PapelUsuario,
@@ -184,11 +188,50 @@ def prazo_de_pagamento_vencido(reserva: Reserva) -> bool:
     )
 
 
+MOTIVO_EXPIRACAO = "Prazo para pagamento encerrado sem pagamento aprovado."
+
+
 def expirar_reserva(reserva: Reserva) -> None:
-    """Marca a reserva como expirada e libera o horário (CT03). Não faz commit."""
+    """Marca a reserva como expirada, libera o horário (CT03) e registra o cancelamento
+    automático, com ``cancelado_por_id`` nulo (decisão D2). Não faz commit."""
+    horario = reserva.horario
+    inicio = datetime.combine(horario.data, horario.hora_inicio)
+    antecedencia = timedelta(hours=settings.cancelamento_antecedencia_horas)
+
     reserva.status = StatusReserva.EXPIRADA
-    if reserva.horario.status == StatusHorario.RESERVADO:
-        reserva.horario.status = StatusHorario.DISPONIVEL
+    if horario.status == StatusHorario.RESERVADO:
+        horario.status = StatusHorario.DISPONIVEL
+    if reserva.cancelamento is None:
+        reserva.cancelamento = Cancelamento(
+            cancelado_por_id=None,  # sistema
+            motivo=MOTIVO_EXPIRACAO,
+            dentro_regra_24h=inicio - agora_local() >= antecedencia,
+            percentual_estorno=Decimal(0),  # nada foi pago
+        )
+
+
+def expirar_reservas_vencidas(db: Session, *, limite: int = 500) -> int:
+    """Expira as reservas aguardando pagamento cujo prazo terminou e devolve quantas foram
+    expiradas (tarefa 53, CT03).
+
+    As reservas são travadas com ``FOR UPDATE SKIP LOCKED``: uma reserva sendo paga neste
+    instante fica para a próxima execução (o pagamento a trava antes), e duas execuções
+    simultâneas (ex.: vários workers da API) não processam a mesma reserva.
+    """
+    reservas = db.scalars(
+        select(Reserva)
+        .where(
+            Reserva.status == StatusReserva.AGUARDANDO_PAGAMENTO,
+            Reserva.expira_em <= utcnow(),
+        )
+        .order_by(Reserva.expira_em)
+        .limit(limite)
+        .with_for_update(skip_locked=True)
+    ).all()
+    for reserva in reservas:
+        expirar_reserva(reserva)
+    db.commit()
+    return len(reservas)
 
 
 def pagar_reserva(db: Session, codigo: str, dados: PagamentoCriar) -> tuple[Pagamento, Reserva]:
@@ -199,7 +242,7 @@ def pagar_reserva(db: Session, codigo: str, dados: PagamentoCriar) -> tuple[Paga
       ``402 PAGAMENTO_RECUSADO`` (CT13). O cliente pode tentar de novo até ``expira_em``.
     - Prazo vencido: expira a reserva na hora, libera o horário e responde
       ``409 RESERVA_EXPIRADA``, mesmo que a rotina de expiração (tarefa 53) ainda não tenha
-      passado.
+      passado por ela.
     """
     reserva = obter_reserva_por_codigo(db, codigo, travar=True)
 

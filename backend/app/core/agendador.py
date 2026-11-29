@@ -1,0 +1,52 @@
+"""Rotina periódica da API: expira as reservas cujo prazo de pagamento terminou (tarefa 53, CT03).
+
+Roda dentro do processo da API, iniciada no ``lifespan`` do FastAPI, a cada
+``EXPIRACAO_INTERVALO_SEGUNDOS`` (0 desliga). Com vários workers, cada um roda a sua; as
+travas ``SKIP LOCKED`` evitam que dois processem a mesma reserva. Para rodar uma vez, fora da
+API (ex.: cron): ``python -m app.scripts.expirar_reservas``.
+"""
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+
+from app.core.config import settings
+from app.db.session import SessionLocal
+from app.services.reserva_service import expirar_reservas_vencidas
+
+logger = logging.getLogger(__name__)
+
+
+def executar_expiracao() -> int:
+    """Uma execução da rotina, com sessão própria. Devolve quantas reservas expiraram."""
+    with SessionLocal() as db:
+        total = expirar_reservas_vencidas(db)
+    if total:
+        logger.info("Reservas expiradas por falta de pagamento: %d", total)
+    return total
+
+
+async def _laco_de_expiracao(intervalo: int) -> None:
+    while True:
+        try:
+            # A sessão do banco é síncrona: roda numa thread para não travar as requisições.
+            await asyncio.to_thread(executar_expiracao)
+        except Exception:  # um erro (ex.: banco fora do ar) não pode parar a rotina
+            logger.exception("Falha ao expirar reservas vencidas; nova tentativa no próximo ciclo")
+        await asyncio.sleep(intervalo)
+
+
+@contextlib.asynccontextmanager
+async def rotinas_periodicas() -> AsyncIterator[None]:
+    intervalo = settings.expiracao_intervalo_segundos
+    if intervalo <= 0:
+        yield
+        return
+    tarefa = asyncio.create_task(_laco_de_expiracao(intervalo), name="expirar-reservas")
+    try:
+        yield
+    finally:
+        tarefa.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await tarefa
