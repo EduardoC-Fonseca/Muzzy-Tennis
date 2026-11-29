@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
 import 'package:muzzi_tennis/services/quadras_service.dart';
 import 'package:muzzi_tennis/widgets/app_navbar.dart';
+import 'package:muzzi_tennis/widgets/editar_quadra.dart';
 
 class MinhasQuadrasPage extends StatefulWidget {
   const MinhasQuadrasPage({super.key});
@@ -110,9 +111,46 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
       padrao: 'Quadra sem nome',
     );
     final localizacao = _localizacao(quadra);
-    final superficie = _texto(quadra['tipo_piso']);
     final situacao = _situacao(quadra);
-    final corSituacao = situacao == 'ATIVA' ? AppTheme.verdeMuzziTennis : situacao == 'INATIVA' ? Colors.orange : AppTheme.textoCinza;
+    final corSituacao = situacao == 'ATIVA' ? AppTheme.verdeMuzziTennis : situacao == 'INATIVA' ? AppTheme.laranjaOcupado : AppTheme.textoCinza;
+    final superficie = switch (quadra['tipo_piso']) {
+      'saibro' => 'Saibro',
+      'rapida' => 'Rápida',
+      'grama' => 'Grama',
+      'sintetico' => 'Sintético',
+      _ => 'Não informado',
+    };
+    final valorCobertura = quadra['coberta'];
+    final cobertura = valorCobertura == true || valorCobertura == 1 ? 'Coberta' : valorCobertura == false || valorCobertura == 0 ? 'Descoberta' : 'Não informado';
+    final capacidade = quadra['limite_jogadores'];
+    final textoCapacidade = capacidade == null ? 'Não informada' : '$capacidade jogadores';
+    final valorPreco = quadra['preco_hora'];
+    final preco = valorPreco is num ? valorPreco.toDouble() : double.tryParse(valorPreco?.toString() ?? '');
+    final textoPreco = preco == null ? 'Preço não informado' : 'R\$ ${preco.toStringAsFixed(2).replaceAll('.', ',')}/hora';
+    
+  Widget informacao(String titulo, String valor) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          titulo,
+            style: GoogleFonts.barlowCondensed(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.verdeMuzziTennis,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            valor,
+            style: GoogleFonts.barlow(
+              fontSize: 15,
+              color: AppTheme.textoBranco,
+            ),
+          ),
+        ],
+      );
+    }
 
     return Container(
       width: double.infinity,
@@ -127,8 +165,12 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _imagemQuadra(quadra),
+          const SizedBox(height: 24),
           Text(
             nome.toUpperCase(),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.barlowCondensed(
               fontSize: 26,
               fontWeight: FontWeight.w800,
@@ -157,47 +199,75 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
             ),
           ),
 
+          const SizedBox(height: 24),
+          informacao('LOCALIZAÇÃO', localizacao),
           const SizedBox(height: 20),
+          informacao('SUPERFÍCIE', superficie),
+          const SizedBox(height: 20),
+          Wrap(
+            spacing: 36,
+            runSpacing: 20,
+            children: [
+              informacao('COBERTURA', cobertura),
+              informacao('CAPACIDADE', textoCapacidade),
+            ],
+          ),
+
+          const SizedBox(height: 24),
+          Divider(
+            color: AppTheme.bordaPreta,
+          ),
+
+          const SizedBox(height: 16),
           Text(
-            'LOCALIZAÇÃO',
+            'VALOR DO ALUGUEL',
             style: GoogleFonts.barlowCondensed(
               fontSize: 13,
               fontWeight: FontWeight.w700,
+              color: AppTheme.textoCinza,
+            ),
+          ),
+
+          const SizedBox(height: 8),
+          Text(
+            textoPreco,
+            style: GoogleFonts.barlowCondensed(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
               color: AppTheme.verdeMuzziTennis,
             ),
           ),
 
-          const SizedBox(height: 6),
-          Text(
-            localizacao,
-            style: GoogleFonts.barlow(
-              fontSize: 15,
-              color: AppTheme.textoBranco,
-            ),
-          ),
-
-          const SizedBox(height: 20),
-          Text(
-            'SUPERFÍCIE',
-            style: GoogleFonts.barlowCondensed(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.verdeMuzziTennis,
-            ),
-          ),
-
-          const SizedBox(height: 6),
-          Text(
-            superficie,
-            style: GoogleFonts.barlow(
-              fontSize: 15,
-              color: AppTheme.textoBranco,
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (context) => EditarQuadraDialog(
+                    quadra: quadra,
+                  ),
+                );
+              },
+              icon: const Icon(Icons.settings_outlined),
+              label: const Text('GERENCIAR QUADRA'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppTheme.verdeMuzziTennis,
+                side: const BorderSide(
+                  color: AppTheme.verdeMuzziTennis,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 16,
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
 
   Widget _listaQuadras(List<Map<String, dynamic>> quadras) {
     return LayoutBuilder(
@@ -234,9 +304,7 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
           return _painelInformativo(
             icone: Icons.error_outline_rounded,
             titulo: 'ERRO AO CARREGAR QUADRAS',
-            mensagem: snapshot.error
-                    .toString()
-                    .replaceFirst('Exception: ', ''),
+            mensagem: snapshot.error.toString().replaceFirst('Exception: ', ''),
           );
         }
         final quadras = snapshot.data ?? [];
@@ -257,6 +325,67 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
     );
   }
 
+
+Widget _imagemQuadra(Map<String, dynamic> quadra) {
+  final foto = quadra['foto_principal'];
+  String? caminho;
+  if (foto is Map) {
+    caminho = foto['url']?.toString();
+  } 
+  else if (foto is String) {
+    caminho = foto;
+  }
+
+  Widget imagemIndisponivel() {
+      return Container(
+        width: double.infinity,
+        height: 220
+        ,
+        decoration: BoxDecoration(
+          color: AppTheme.fundoPreto,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.sports_tennis_rounded,
+              size: 48,
+              color: AppTheme.verdeMuzziTennis,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'SEM FOTO CADASTRADA',
+              style: GoogleFonts.barlowCondensed(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1,
+                color: AppTheme.textoCinza,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (caminho == null || caminho.trim().isEmpty) {
+      return imagemIndisponivel();
+    }
+    final url = Uri.base.resolve(caminho.trim()).toString();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.network(
+        url,
+        width: double.infinity,
+        height: 220,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          return imagemIndisponivel();
+        },
+      ),
+    );
+  }
+
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -267,9 +396,8 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
           Expanded(
             child: SingleChildScrollView(
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 48,
-                  vertical: 48,
+                padding: const EdgeInsets.fromLTRB(
+                  48, 20, 48, 40,
                 ),
                 child: SizedBox(
                   width: double.infinity,
@@ -286,7 +414,7 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
                         ),
                       ),
 
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 1),
                       Text(
                         'MINHAS QUADRAS',
                         style: GoogleFonts.barlowCondensed(
@@ -296,33 +424,35 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
                         ),
                       ),
 
-                      const SizedBox(height: 12),
-                      Text(
-                        'Acompanhe as quadras cadastradas '
-                        'e gerencie seus espaços.',
-                        style: GoogleFonts.barlow(
-                          fontSize: 16,
-                          color: AppTheme.textoCinza,
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          onPressed: _atualizar,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('ATUALIZAR'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor:
-                                AppTheme.verdeMuzziTennis,
-                            side: const BorderSide(
-                              color: AppTheme.verdeMuzziTennis,
+                      const SizedBox(height: 1),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Acompanhe as quadras cadastradas '
+                              'e gerencie seus espaços.',
+                              style: GoogleFonts.barlow(
+                                fontSize: 16,
+                                color: AppTheme.textoCinza,
+                              ),
                             ),
                           ),
-                        ),
-                      ),
 
+                          const SizedBox(width: 16),
+
+                          OutlinedButton.icon(
+                            onPressed: _atualizar,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('ATUALIZAR'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppTheme.verdeMuzziTennis,
+                              side: const BorderSide(
+                                color: AppTheme.verdeMuzziTennis,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 24),
                       _conteudoQuadras(),
                     ],
