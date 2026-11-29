@@ -77,13 +77,6 @@ class AppFooter extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                'Contato',
-                style: GoogleFonts.barlow(
-                  fontSize: 14,
-                  color: AppTheme.textoCinza,
-                ),
-              ),
             ],
           );
           if (!desktop) {
