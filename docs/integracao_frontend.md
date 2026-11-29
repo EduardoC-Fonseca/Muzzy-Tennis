@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.12.0 · **Última atualização:** 29/11/2026
+**Versão do contrato:** 0.13.0 · **Última atualização:** 29/11/2026
 
 ---
 
@@ -627,6 +627,29 @@ Erros:
 | 422 | `PRAZO_CANCELAMENTO_EXCEDIDO` | Reserva confirmada a menos de 24 horas do início (CT06); traz `antecedencia_minima_horas` | Mostrar `detail` e esconder o botão de cancelar |
 | 422 | `VALIDACAO` | `email` ausente ou inválido, `motivo` acima de 300 caracteres ou campo desconhecido | Erro no campo |
 
+### 6.15 `PATCH /quadras/{quadra_id}` ✅ — Editar a quadra (dono da quadra)
+
+Requer token do **dono da quadra**: outro dono e o administrador recebem `403 ACESSO_NEGADO`. Envie **só os campos que mudam**, com as mesmas regras do cadastro (6.5): `nome`, `descricao`, `tipo_piso`, `coberta`, `limite_jogadores`, `preco_hora`, `endereco`, `numero`, `bairro`, `cidade`, `estado`, `cep` e, além deles, `ativa`.
+
+- `numero: null` (ou `""`) apaga o número; nos demais campos, `null` é rejeitado (`422`).
+- `ativa: false` desativa a quadra: ela some da busca e do detalhe público e não aceita novas reservas; o dono continua vendo a quadra (6.9 e 6.10). `ativa: true` a reativa.
+- Reservas já feitas não mudam: o valor pago e a quantidade de jogadores ficam como estavam. O novo `preco_hora` vale para os horários sem preço próprio, e o novo `limite_jogadores`, para as próximas reservas.
+- Fotos e horários têm rotas próprias (6.6, 6.7 e 6.11).
+
+```json
+PATCH /quadras/7  { "preco_hora": 95.5, "limite_jogadores": 2 }
+200 { "id": 7, "nome": "Quadra Central", "preco_hora": 95.5, "limite_jogadores": 2, "ativa": true, "...": "demais campos como em 6.9" }
+```
+
+Erros:
+
+| HTTP | `code` | Quando | Na tela |
+|---|---|---|---|
+| 401 | `NAO_AUTENTICADO` | Sem token | Ir para o login |
+| 403 | `ACESSO_NEGADO` | Não é o dono da quadra | Mostrar `detail` |
+| 404 | `QUADRA_NAO_ENCONTRADA` | Quadra inexistente | — |
+| 422 | `VALIDACAO` | Campo inválido, `null` onde não é permitido, campo desconhecido ou corpo vazio | Erro em cada campo |
+
 ## 7. Fluxos das telas
 
 ### 7.1 Cadastro de quadra (tarefas 32 e 51 do front-end)
@@ -782,6 +805,18 @@ Enquanto o pagamento for simulado, a tela pode ter uma opção de demonstração
 
 Para uma reserva confirmada, a tela pode esconder ou desabilitar o botão quando faltarem menos de 24 horas para o início (data e hora locais do horário); a API faz a mesma verificação.
 
+### 7.13 Edição de quadra (área do dono)
+
+```
+[Minhas quadras] → abrir quadra → "Editar" → formulário preenchido com GET /quadras/{id}
+    → PATCH /quadras/{id} só com os campos alterados
+    ├─ 200 → atualizar a tela com a quadra devolvida
+    ├─ 422 VALIDACAO → erro em cada campo (mesmos campos de 7.2)
+    └─ 403 ACESSO_NEGADO → mostrar `detail`
+```
+
+O formulário é o mesmo do cadastro (7.2), mais um interruptor **"Quadra ativa"** (`ativa`). Ao desativar, vale confirmar: a quadra deixa de aparecer para os clientes.
+
 ### 7.10 Mapeamento de campos — formulário da reserva
 
 | Campo na tela (sugestão) | Widget sugerido | Campo da API |
@@ -808,6 +843,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.13.0 | 29/11/2026 | Edição da quadra pelo dono (tarefa 68, adicionada ao cronograma): `PATCH /quadras/{quadra_id}` (6.15), parcial, com as regras do cadastro e o campo `ativa` para desativar e reativar a quadra. Fluxo 7.13. |
 | 0.12.0 | 29/11/2026 | Cancelamento da reserva pelo cliente (tarefa 16): `POST /reservas/{codigo}/cancelamento` (6.14), com confirmação do e-mail. Confirmada, só com 24 horas de antecedência (CT05/CT06) e estorno de 100%; aguardando pagamento, a qualquer momento e sem estorno. Libera o horário e avisa o dono por e-mail (CT14). Novo código `PRAZO_CANCELAMENTO_EXCEDIDO`. Fluxo 7.12. |
 | 0.11.0 | 28/11/2026 | Expiração automática das reservas não pagas (tarefa 53, CT03): uma rotina do backend, a cada `EXPIRACAO_INTERVALO_SEGUNDOS` (padrão 60), marca como `expirada` as reservas `aguardando_pagamento` com `expira_em` vencido e devolve o horário à disponibilidade. Sem endpoint novo nem mudança de campos. Removida dos planejados. |
 | 0.10.0 | 28/11/2026 | Pagamento simulado da reserva (tarefa 15): `POST /reservas/{codigo}/pagamento` (6.13). Aprovado, confirma a reserva (CT01); recusado, responde `402 PAGAMENTO_RECUSADO` e mantém a reserva aguardando (CT13); prazo vencido, expira a reserva e libera o horário (CT03). `ReservaPublica` ganha `confirmada_em`. Novos códigos `PAGAMENTO_RECUSADO`, `RESERVA_NAO_ENCONTRADA`, `RESERVA_EXPIRADA`, `RESERVA_JA_CONFIRMADA`, `RESERVA_CANCELADA` e `RESERVA_CONCLUIDA`. Rótulos de `status_pagamento` e `metodo_pagamento`. Fluxo 7.11. |

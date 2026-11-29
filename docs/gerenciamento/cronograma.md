@@ -2,7 +2,7 @@
 
 > Convertido de [`cronograma.pdf`](cronograma.pdf) (gerado em 29/10/2026 a partir de [`cronograma_grafico.gan`](cronograma_grafico.gan), GanttProject). O PDF/`.gan` continuam sendo a fonte oficial.
 >
-> A coluna **Dependências** foi extraída do `.gan` (todas do tipo término→início, exceto onde indicado). A coluna **Status backend** é acompanhamento do desenvolvimento e não faz parte do documento original.
+> A coluna **Dependências** foi extraída do `.gan` (todas do tipo término→início, exceto onde indicado). A coluna **Status backend** é acompanhamento do desenvolvimento e não faz parte do documento original. A tarefa 68 foi incluída durante o desenvolvimento e ainda precisa ser lançada no `.gan`.
 
 | | |
 |---|---|
@@ -62,6 +62,7 @@
 | 55 | Implementar controle de acesso para restringir o gerenciamento de usuários ao administrador | 04/11 | 04/11 | 19 | ⬜ |
 | 24 | Implementar criação da avaliação vinculada à reserva e à quadra, incluindo validação da reserva concluída, nota de 1 a 5 estrelas e comentário de até 300 caracteres | 11/11 | 12/11 | 14 | ⬜ |
 | 25 | Implementar consulta das avaliações e cálculo/atualização da nota média da quadra | 13/11 | 13/11 | 24 | ⬜ |
+| 68 | Implementar edição dos dados da quadra pelo dono *(tarefa adicionada; não consta no PDF/`.gan`)* | 29/11 | 29/11 | 12, 13 | ✅ `PATCH /quadras/{id}` |
 
 ## Front-end (06/10/2026 – 18/11/2026)
 
