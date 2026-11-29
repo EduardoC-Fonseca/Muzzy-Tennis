@@ -7,6 +7,7 @@ import 'package:muzzi_tennis/pages/login_page.dart';
 import 'package:muzzi_tennis/pages/quadras_page.dart';
 import 'package:muzzi_tennis/services/auth_session.dart';
 import 'package:muzzi_tennis/widgets/admin_route_guard.dart';
+  import 'package:muzzi_tennis/widgets/minhas_quadras_guard.dart';
 
 void main() {
   runApp(const MuzziTennisApp());
@@ -70,6 +71,7 @@ class _MuzziTennisAppState extends State<MuzziTennisApp> {
       routes: {
         '/quadras': (context) => const QuadrasPage(),
         '/cadastro-quadras': (context) => const CadastroQuadrasPage(),
+        '/minhas-quadras': (context) => const MinhasQuadrasRouteGuard(),
         '/login': (context) => const LoginPage(),
         '/cadastro-login': (context) => const CadastroLoginPage(),
         '/admin': (context) => const AdminRouteGuard()

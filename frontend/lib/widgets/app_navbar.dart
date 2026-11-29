@@ -1,3 +1,4 @@
+
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -17,7 +18,8 @@ class AppNavebar extends StatelessWidget {
       if (!context.mounted) return;
 
       Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-    } catch (erro) {
+    } 
+    catch (erro) {
       if (!context.mounted) return;
       final mensagem = erro.toString().replaceFirst('Exception: ', '');
       AppSnackBar.erro(context, mensagem);
@@ -64,7 +66,6 @@ class AppNavebar extends StatelessWidget {
       backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
       side: const WidgetStatePropertyAll(BorderSide.none),
     );
-
     return Container(
       height: 64,
       color: AppTheme.superficiePreta,
@@ -123,7 +124,6 @@ class AppNavebar extends StatelessWidget {
               animation: AuthSession.instance,
               builder: (context, child) {
                 final sessao = AuthSession.instance;
-
                 return Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -138,8 +138,14 @@ class AppNavebar extends StatelessWidget {
                       onPressed: () => navegar('/quadras'),
                       child: const Text('QUADRAS'),
                     ),
-
-                    // Exclusivo para administradores
+                    if (sessao.ehDonoQuadra) ...[
+                      const SizedBox(width: 24),
+                      TextButton(
+                        style: estiloNavegacao,
+                        onPressed: () => navegar('/minhas-quadras'),
+                        child: const Text('MINHAS QUADRAS'),
+                      ),
+                    ],
                     if (sessao.ehAdministrador) ...[
                       const SizedBox(width: 24),
                       TextButton(
@@ -159,9 +165,7 @@ class AppNavebar extends StatelessWidget {
               builder: (context, child) {
                 final sessao = AuthSession.instance;
                 final nome = sessao.usuario?['nome']?.toString().trim() ?? '';
-                final primeiroNome = nome.isEmpty
-                    ? 'Usuário'
-                    : nome.split(RegExp(r'\s+')).first;
+                final primeiroNome = nome.isEmpty ? 'Usuário' : nome.split(RegExp(r'\s+')).first;
                 return Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -204,9 +208,7 @@ class AppNavebar extends StatelessWidget {
                       const SizedBox(width: 12),
                     ],
                     ElevatedButton(
-                      onPressed: sessao.autenticado
-                          ? () => _sair(context)
-                          : () => navegar('/login'),
+                      onPressed: sessao.autenticado ? () => _sair(context) : () => navegar('/login'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.verdeMuzziTennis,
                         foregroundColor: AppTheme.fundoPreto,
