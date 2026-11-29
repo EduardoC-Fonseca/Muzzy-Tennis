@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.10.0 · **Última atualização:** 28/11/2026
+**Versão do contrato:** 0.11.0 · **Última atualização:** 28/11/2026
 
 ---
 
@@ -523,7 +523,7 @@ Resposta **`201`**, `ReservaPublica`:
 ```
 
 - **`codigo`** identifica a reserva no pagamento (6.13) e, nas próximas tarefas, na consulta e no cancelamento. Mostre-o com destaque e peça ao cliente que o guarde. Ele não tem letras e números fáceis de confundir (`0`/`O`, `1`/`I`/`L`).
-- A reserva nasce **`aguardando_pagamento`** e já **ocupa o horário**, que some da disponibilidade. O cliente tem até **`expira_em`** (UTC; padrão de 60 minutos, `RESERVA_PRAZO_PAGAMENTO_MINUTOS`) para pagar; depois disso a reserva expira e o horário volta a ficar livre (CT03). Hoje a expiração acontece quando alguém tenta pagar depois do prazo (6.13); a rotina automática é a tarefa 53. Mostre a contagem regressiva convertendo para o horário local.
+- A reserva nasce **`aguardando_pagamento`** e já **ocupa o horário**, que some da disponibilidade. O cliente tem até **`expira_em`** (UTC; padrão de 60 minutos, `RESERVA_PRAZO_PAGAMENTO_MINUTOS`) para pagar; depois disso a reserva expira e o horário volta a ficar livre (CT03). Uma rotina do backend expira as reservas vencidas a cada minuto (`EXPIRACAO_INTERVALO_SEGUNDOS`, padrão 60), então o horário pode levar até esse intervalo para reaparecer na disponibilidade; uma tentativa de pagamento depois do prazo expira a reserva na hora (6.13). Mostre a contagem regressiva convertendo para o horário local e, quando ela zerar, trate a reserva como expirada.
 - **`valor_total`** é o `preco_efetivo` do horário, e não depende da quantidade de jogadores.
 - **Cliente pelo e-mail (D1):** na primeira reserva, o cliente é criado sem senha. Nas próximas, o mesmo e-mail é reaproveitado, e o nome e o telefone já gravados **não** são alterados: `cliente` na resposta mostra os dados gravados.
 - **Limite diário:** cada cliente pode ter no máximo **2 reservas ativas para a mesma data** (`LIMITE_RESERVAS_DIA_CLIENTE`), somando todas as quadras. Contam as reservas aguardando pagamento, confirmadas e concluídas; as canceladas e expiradas não contam.
@@ -579,7 +579,7 @@ Resposta **`201`** com o pagamento aprovado e a reserva **`confirmada`** (CT01):
       "code": "PAGAMENTO_RECUSADO", "motivo": "Pagamento recusado pela operadora (simulação).", "expira_em": "2026-11-27T15:49:55Z" }
 ```
 
-**Prazo vencido (CT03):** se `expira_em` já passou, a reserva vira `expirada` na hora, o horário volta para a disponibilidade e a resposta é `409 RESERVA_EXPIRADA`. Nada é cobrado. O cliente precisa fazer uma nova reserva.
+**Prazo vencido (CT03):** se `expira_em` já passou, a reserva vira `expirada` (na hora, se a rotina automática ainda não tiver passado por ela), o horário volta para a disponibilidade e a resposta é `409 RESERVA_EXPIRADA`. Nada é cobrado. O cliente precisa fazer uma nova reserva.
 
 Erros:
 
@@ -753,7 +753,6 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Tarefa (EAP) | Funcionalidade | Endpoint previsto |
 |---|---|---|
-| 53 | Expiração automática das reservas não pagas | sem endpoint: rotina periódica no backend |
 | 16, 54 | Cancelamento e estorno | `POST /reservas/{codigo}/cancelamento` |
 | 18, 49 | Consulta de reservas | `GET /reservas/{codigo}`, `GET /quadras/{id}/reservas` |
 | 19, 21, 55 | Gestão de usuários (admin) | `GET /usuarios`, `PATCH /usuarios/{id}/status` |
@@ -763,6 +762,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.11.0 | 28/11/2026 | Expiração automática das reservas não pagas (tarefa 53, CT03): uma rotina do backend, a cada `EXPIRACAO_INTERVALO_SEGUNDOS` (padrão 60), marca como `expirada` as reservas `aguardando_pagamento` com `expira_em` vencido e devolve o horário à disponibilidade. Sem endpoint novo nem mudança de campos. Removida dos planejados. |
 | 0.10.0 | 28/11/2026 | Pagamento simulado da reserva (tarefa 15): `POST /reservas/{codigo}/pagamento` (6.13). Aprovado, confirma a reserva (CT01); recusado, responde `402 PAGAMENTO_RECUSADO` e mantém a reserva aguardando (CT13); prazo vencido, expira a reserva e libera o horário (CT03). `ReservaPublica` ganha `confirmada_em`. Novos códigos `PAGAMENTO_RECUSADO`, `RESERVA_NAO_ENCONTRADA`, `RESERVA_EXPIRADA`, `RESERVA_JA_CONFIRMADA`, `RESERVA_CANCELADA` e `RESERVA_CONCLUIDA`. Rótulos de `status_pagamento` e `metodo_pagamento`. Fluxo 7.11. |
 | 0.9.0 | 27/11/2026 | Criação da reserva pelo cliente sem login (tarefa 14): `POST /reservas` (6.12), que valida o limite de jogadores (CT04), o conflito de horário (CT02) e o limite de 2 reservas ativas por data. Novos códigos `LIMITE_JOGADORES_EXCEDIDO`, `LIMITE_RESERVAS_DIA`, `CLIENTE_INATIVO` e `RESERVA_CONFLITO`. Rótulos de `status_reserva`. Fluxo e mapeamento do formulário da reserva (7.9 e 7.10). **Nome mais rígido**, na reserva e no cadastro de dono: só letras, espaço, apóstrofo, hífen e ponto, com pelo menos 2 letras (antes só recusava nome vazio). |
 | 0.8.0 | 27/11/2026 | Disponibilidade pública (tarefa 52): `GET /quadras/{id}/horarios` passa a aceitar o cliente sem login e mostra só horários disponíveis que ainda não começaram; o dono e o administrador continuam vendo todos (6.11.2). Validação de conflitos para a reserva, com o novo código `409 HORARIO_INDISPONIVEL` (CT02). Fluxo da disponibilidade para o cliente (7.9). |
