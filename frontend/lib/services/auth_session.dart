@@ -9,6 +9,9 @@ class AuthSession extends ChangeNotifier {
   Map<String, dynamic>? _usuario;
   Map<String, dynamic>? get usuario => _usuario;
   bool get autenticado => _usuario != null;
+  bool get ehAdministrador => _usuario?['papel'] == 'administrador';
+  bool get ehDonoQuadra =>  _usuario?['papel'] == 'dono_quadra';
+  bool get podeAnunciarQuadra => ehAdministrador || ehDonoQuadra;
 
   void iniciarSessao({required Map<String, dynamic> usuario}) {
     _usuario = Map<String, dynamic>.unmodifiable(usuario);

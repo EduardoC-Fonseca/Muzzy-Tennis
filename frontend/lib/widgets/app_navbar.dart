@@ -13,14 +13,11 @@ class AppNavebar extends StatelessWidget {
     try {
       await AuthService().logout();
       AuthSession.instance.encerrarSessao();
+
       if (!context.mounted) return;
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/login',
-        (route) => false,
-      );
-    } 
-    catch (erro) {
+
+      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+    } catch (erro) {
       if (!context.mounted) return;
       final mensagem = erro.toString().replaceFirst('Exception: ', '');
       AppSnackBar.erro(context, mensagem);
@@ -53,14 +50,12 @@ class AppNavebar extends StatelessWidget {
           letterSpacing: 1,
         ),
       ),
-      foregroundColor: WidgetStateProperty.resolveWith<Color>(
-        (states) {
-          if (states.contains(WidgetState.hovered)) {
-            return AppTheme.verdeMuzziTennis;
-          }
-          return AppTheme.textoBranco;
-        },
-      ),
+      foregroundColor: WidgetStateProperty.resolveWith<Color>((states) {
+        if (states.contains(WidgetState.hovered)) {
+          return AppTheme.verdeMuzziTennis;
+        }
+        return AppTheme.textoBranco;
+      }),
       overlayColor: const WidgetStatePropertyAll(Colors.transparent),
       backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
       side: const WidgetStatePropertyAll(BorderSide.none),
@@ -120,21 +115,38 @@ class AppNavebar extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                TextButton(
-                  style: estiloNavegacao,
-                  onPressed: voltarInicio,
-                  child: const Text('INÍCIO'),
-                ),
-                const SizedBox(width: 24),
-                TextButton(
-                  style: estiloNavegacao,
-                  onPressed: () => navegar('/quadras'),
-                  child: const Text('QUADRAS'),
-                ),
-              ],
+            child: AnimatedBuilder(
+              animation: AuthSession.instance,
+              builder: (context, child) {
+                final sessao = AuthSession.instance;
+
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton(
+                      style: estiloNavegacao,
+                      onPressed: voltarInicio,
+                      child: const Text('INÍCIO'),
+                    ),
+                    const SizedBox(width: 24),
+                    TextButton(
+                      style: estiloNavegacao,
+                      onPressed: () => navegar('/quadras'),
+                      child: const Text('QUADRAS'),
+                    ),
+
+                    // Exclusivo para administradores
+                    if (sessao.ehAdministrador) ...[
+                      const SizedBox(width: 24),
+                      TextButton(
+                        style: estiloNavegacao,
+                        onPressed: () => navegar('/admin'),
+                        child: const Text('PAINEL ADMINISTRATIVO'),
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           Expanded(
@@ -143,8 +155,9 @@ class AppNavebar extends StatelessWidget {
               builder: (context, child) {
                 final sessao = AuthSession.instance;
                 final nome = sessao.usuario?['nome']?.toString().trim() ?? '';
-                final primeiroNome = nome.isEmpty ? 'Usuário' : nome.split(RegExp(r'\s+')).first;
-
+                final primeiroNome = nome.isEmpty
+                    ? 'Usuário'
+                    : nome.split(RegExp(r'\s+')).first;
                 return Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -172,9 +185,7 @@ class AppNavebar extends StatelessWidget {
                     const SizedBox(width: 12),
                     if (sessao.autenticado) ...[
                       ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: 120,
-                        ),
+                        constraints: const BoxConstraints(maxWidth: 120),
                         child: Text(
                           'OLÁ, ${primeiroNome.toUpperCase()}',
                           overflow: TextOverflow.ellipsis,
@@ -189,7 +200,9 @@ class AppNavebar extends StatelessWidget {
                       const SizedBox(width: 12),
                     ],
                     ElevatedButton(
-                      onPressed: sessao.autenticado ? () => _sair(context) : () => navegar('/login'),
+                      onPressed: sessao.autenticado
+                          ? () => _sair(context)
+                          : () => navegar('/login'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.verdeMuzziTennis,
                         foregroundColor: AppTheme.fundoPreto,
@@ -202,9 +215,7 @@ class AppNavebar extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                       ),
-                      child: Text(
-                        sessao.autenticado ? 'SAIR' : 'LOGIN',
-                      ),
+                      child: Text(sessao.autenticado ? 'SAIR' : 'LOGIN'),
                     ),
                   ],
                 );
