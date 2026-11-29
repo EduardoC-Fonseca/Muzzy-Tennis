@@ -53,7 +53,7 @@
 | 14 | Implementar criação da reserva e validação do limite de jogadores | 09/11 | 10/11 | 52 | ✅ |
 | 15 | Implementar controle do pagamento/garantia e atualização do status da reserva | 11/11 | 11/11 | 14 | ✅ |
 | 53 | Implementar expiração automática da reserva após uma hora sem pagamento e liberação do horário | 12/11 | 12/11 | 15 | ✅ |
-| 16 | Implementar cancelamento da reserva e aplicação da regra de 24 horas | 12/11 | 13/11 | 15 | ⬜ |
+| 16 | Implementar cancelamento da reserva e aplicação da regra de 24 horas | 12/11 | 13/11 | 15 | ✅ |
 | 54 | Implementar controle de estorno conforme as regras de cancelamento | 16/11 | 16/11 | 16 | ⬜ |
 | 18 | Implementar consulta das reservas pelo dono da quadra e pelo cliente (novo) | 11/11 | 13/11 | 14 | ⬜ |
 | 49 | Implementar consulta das reservas pelo código da reserva | 03/11 | 03/11 | 47 | ⬜ |

@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.11.0 · **Última atualização:** 28/11/2026
+**Versão do contrato:** 0.12.0 · **Última atualização:** 29/11/2026
 
 ---
 
@@ -127,10 +127,11 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | 403 | `CLIENTE_INATIVO` | Reserva com o e-mail de um cliente desativado | Mensagem `detail` |
 | 409 | `RESERVA_CONFLITO` | Duas primeiras reservas simultâneas com o mesmo e-mail novo (raro) | Repetir o envio |
 | 402 | `PAGAMENTO_RECUSADO` | Pagamento não aprovado (CT13, ver 6.13) | Mostrar `detail` e oferecer nova tentativa |
-| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente | Pedir para conferir o código |
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente; no cancelamento, também e-mail diferente do da reserva | Pedir para conferir o código e o e-mail |
 | 409 | `RESERVA_EXPIRADA` | Prazo para pagar terminou (CT03); o horário foi liberado | Reservar de novo |
 | 409 | `RESERVA_JA_CONFIRMADA` | Pagamento de uma reserva já paga | Mostrar a reserva confirmada |
-| 409 | `RESERVA_CANCELADA` / `RESERVA_CONCLUIDA` | Pagamento de reserva cancelada ou concluída | Mostrar `detail` |
+| 409 | `RESERVA_CANCELADA` / `RESERVA_CONCLUIDA` | Pagamento ou cancelamento de reserva já cancelada ou concluída | Mostrar `detail` |
+| 422 | `PRAZO_CANCELAMENTO_EXCEDIDO` | Cancelamento de reserva confirmada a menos de 24 horas do início (CT06, ver 6.14); traz `antecedencia_minima_horas` | Mostrar `detail` |
 | 409 | `HORARIO_COM_HISTORICO` | Remover um horário que já teve reservas (canceladas ou expiradas) | Sugerir bloquear o horário |
 | 409 | `HORARIO_JA_CADASTRADO` | Geração simultânea criou o mesmo horário (raro) | Repetir a operação |
 | 422 | `PERIODO_SEM_DATAS` | Nenhuma data do período cai nos dias da semana escolhidos | Mensagem no formulário |
@@ -593,6 +594,39 @@ Erros:
 | 409 | `RESERVA_CONCLUIDA` | A reserva já foi concluída | Mostrar `detail` |
 | 422 | `VALIDACAO` | `metodo` ausente ou inválido, ou campo desconhecido (ex.: número de cartão) | Erro no campo |
 
+### 6.14 `POST /reservas/{codigo}/cancelamento` ✅ — Cancelar a reserva (cliente, sem login)
+
+Público. O cliente cancela pelo `codigo` da reserva e **confirma o e-mail** usado nela: só o código não basta (HU02). Corpo JSON:
+
+| Campo | Tipo | Obrigatório | Observação |
+|---|---|---|---|
+| `email` | texto | sim | O mesmo e-mail da reserva (sem diferenciar maiúsculas) |
+| `motivo` | texto | não | Até 300 caracteres; vai no aviso ao dono |
+
+Regras:
+
+- **Reserva confirmada (paga):** só pode ser cancelada com **pelo menos 24 horas** de antecedência do início do horário (CT05; `CANCELAMENTO_ANTECEDENCIA_HORAS`). O estorno é de **100%** do valor pago (`ESTORNO_PERCENTUAL_DENTRO_PRAZO`). Com menos de 24 horas, a resposta é `422 PRAZO_CANCELAMENTO_EXCEDIDO` e nada muda (CT06).
+- **Reserva aguardando pagamento:** pode ser cancelada a qualquer momento, sem estorno (nada foi pago).
+- O horário volta para a disponibilidade e o **dono da quadra recebe um aviso por e-mail** (CT14).
+- `valor_estorno` informa quanto será devolvido; o processamento do estorno é a tarefa 54.
+
+```json
+201 { "cancelamento": { "motivo": "Vou viajar", "dentro_regra_24h": true, "percentual_estorno": 100.0,
+                        "valor_estorno": 80.0, "cancelado_em": "2026-11-29T14:41:23.704545Z" },
+      "reserva": { "codigo": "MZ-7K4P2QXA", "status": "cancelada", "...": "demais campos como em 6.12" } }
+```
+
+Erros:
+
+| HTTP | `code` | Quando | Na tela |
+|---|---|---|---|
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código inexistente ou e-mail diferente do da reserva | Pedir para conferir o código e o e-mail |
+| 409 | `RESERVA_CANCELADA` | A reserva já foi cancelada | Mostrar `detail` |
+| 409 | `RESERVA_EXPIRADA` | Reserva não paga cujo prazo terminou (CT03) | Mostrar `detail` |
+| 409 | `RESERVA_CONCLUIDA` | A reserva já foi concluída | Mostrar `detail` |
+| 422 | `PRAZO_CANCELAMENTO_EXCEDIDO` | Reserva confirmada a menos de 24 horas do início (CT06); traz `antecedencia_minima_horas` | Mostrar `detail` e esconder o botão de cancelar |
+| 422 | `VALIDACAO` | `email` ausente ou inválido, `motivo` acima de 300 caracteres ou campo desconhecido | Erro no campo |
+
 ## 7. Fluxos das telas
 
 ### 7.1 Cadastro de quadra (tarefas 32 e 51 do front-end)
@@ -736,6 +770,18 @@ Hoje a barra de busca filtra uma lista fixa no próprio Flutter, normalizando ac
 
 Enquanto o pagamento for simulado, a tela pode ter uma opção de demonstração, como um interruptor "Simular recusa", que envia `resultado_simulado: "recusado"`.
 
+### 7.12 Cancelamento da reserva
+
+```
+[Reserva] → "Cancelar reserva" → confirmar e-mail (+ motivo opcional) → POST /reservas/{codigo}/cancelamento
+    ├─ 201 → [Reserva cancelada]: valor_estorno ("R$ 80,00 serão devolvidos" ou "nada foi cobrado")
+    ├─ 422 PRAZO_CANCELAMENTO_EXCEDIDO → "Só é possível cancelar até 24 horas antes"
+    ├─ 404 RESERVA_NAO_ENCONTRADA → "Confira o código e o e-mail"
+    └─ 409 RESERVA_CANCELADA / RESERVA_EXPIRADA / RESERVA_CONCLUIDA → mostrar `detail`
+```
+
+Para uma reserva confirmada, a tela pode esconder ou desabilitar o botão quando faltarem menos de 24 horas para o início (data e hora locais do horário); a API faz a mesma verificação.
+
 ### 7.10 Mapeamento de campos — formulário da reserva
 
 | Campo na tela (sugestão) | Widget sugerido | Campo da API |
@@ -753,7 +799,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Tarefa (EAP) | Funcionalidade | Endpoint previsto |
 |---|---|---|
-| 16, 54 | Cancelamento e estorno | `POST /reservas/{codigo}/cancelamento` |
+| 54 | Estorno (registro e processamento do valor devolvido) | sem endpoint novo: segue o cancelamento (6.14) |
 | 18, 49 | Consulta de reservas | `GET /reservas/{codigo}`, `GET /quadras/{id}/reservas` |
 | 19, 21, 55 | Gestão de usuários (admin) | `GET /usuarios`, `PATCH /usuarios/{id}/status` |
 | 24, 25 | Avaliações | `POST /reservas/{codigo}/avaliacao`, `GET /quadras/{id}/avaliacoes` |
@@ -762,6 +808,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.12.0 | 29/11/2026 | Cancelamento da reserva pelo cliente (tarefa 16): `POST /reservas/{codigo}/cancelamento` (6.14), com confirmação do e-mail. Confirmada, só com 24 horas de antecedência (CT05/CT06) e estorno de 100%; aguardando pagamento, a qualquer momento e sem estorno. Libera o horário e avisa o dono por e-mail (CT14). Novo código `PRAZO_CANCELAMENTO_EXCEDIDO`. Fluxo 7.12. |
 | 0.11.0 | 28/11/2026 | Expiração automática das reservas não pagas (tarefa 53, CT03): uma rotina do backend, a cada `EXPIRACAO_INTERVALO_SEGUNDOS` (padrão 60), marca como `expirada` as reservas `aguardando_pagamento` com `expira_em` vencido e devolve o horário à disponibilidade. Sem endpoint novo nem mudança de campos. Removida dos planejados. |
 | 0.10.0 | 28/11/2026 | Pagamento simulado da reserva (tarefa 15): `POST /reservas/{codigo}/pagamento` (6.13). Aprovado, confirma a reserva (CT01); recusado, responde `402 PAGAMENTO_RECUSADO` e mantém a reserva aguardando (CT13); prazo vencido, expira a reserva e libera o horário (CT03). `ReservaPublica` ganha `confirmada_em`. Novos códigos `PAGAMENTO_RECUSADO`, `RESERVA_NAO_ENCONTRADA`, `RESERVA_EXPIRADA`, `RESERVA_JA_CONFIRMADA`, `RESERVA_CANCELADA` e `RESERVA_CONCLUIDA`. Rótulos de `status_pagamento` e `metodo_pagamento`. Fluxo 7.11. |
 | 0.9.0 | 27/11/2026 | Criação da reserva pelo cliente sem login (tarefa 14): `POST /reservas` (6.12), que valida o limite de jogadores (CT04), o conflito de horário (CT02) e o limite de 2 reservas ativas por data. Novos códigos `LIMITE_JOGADORES_EXCEDIDO`, `LIMITE_RESERVAS_DIA`, `CLIENTE_INATIVO` e `RESERVA_CONFLITO`. Rótulos de `status_reserva`. Fluxo e mapeamento do formulário da reserva (7.9 e 7.10). **Nome mais rígido**, na reserva e no cadastro de dono: só letras, espaço, apóstrofo, hífen e ponto, com pelo menos 2 letras (antes só recusava nome vazio). |
