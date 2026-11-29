@@ -1,7 +1,7 @@
 import re
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.enums import TipoPiso
 from app.models.quadra import DESCRICAO_MAX
@@ -16,10 +16,35 @@ UFS = frozenset({
 _CEP = re.compile(r"^\d{5}-?\d{3}$")
 
 
-class QuadraCriar(BaseModel):
-    """Corpo de POST /quadras (tarefa 12 / HU03 / CT07, CT08, CT10)."""
+class _ValidacoesQuadra(BaseModel):
+    """Normalizações comuns ao cadastro e à edição. Só rodam nos campos enviados."""
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    @field_validator("numero", check_fields=False)
+    @classmethod
+    def _numero_vazio_vira_nulo(cls, v: str | None) -> str | None:
+        return v or None
+
+    @field_validator("estado", check_fields=False)
+    @classmethod
+    def _validar_uf(cls, v: str) -> str:
+        uf = v.upper()
+        if uf not in UFS:
+            raise ValueError("UF inválida. Use a sigla do estado, ex.: MG.")
+        return uf
+
+    @field_validator("cep", check_fields=False)
+    @classmethod
+    def _normalizar_cep(cls, v: str) -> str:
+        if not _CEP.match(v):
+            raise ValueError("CEP inválido. Use o formato 00000-000.")
+        digitos = v.replace("-", "")
+        return f"{digitos[:5]}-{digitos[5:]}"
+
+
+class QuadraCriar(_ValidacoesQuadra):
+    """Corpo de POST /quadras (tarefa 12 / HU03 / CT07, CT08, CT10)."""
 
     nome: str = Field(min_length=1, max_length=150)
     descricao: str = Field(min_length=1, max_length=DESCRICAO_MAX)
@@ -34,26 +59,32 @@ class QuadraCriar(BaseModel):
     estado: str = Field(min_length=2, max_length=2)
     cep: str
 
-    @field_validator("numero")
-    @classmethod
-    def _numero_vazio_vira_nulo(cls, v: str | None) -> str | None:
-        return v or None
 
-    @field_validator("estado")
-    @classmethod
-    def _validar_uf(cls, v: str) -> str:
-        uf = v.upper()
-        if uf not in UFS:
-            raise ValueError("UF inválida. Use a sigla do estado, ex.: MG.")
-        return uf
+class QuadraAtualizar(_ValidacoesQuadra):
+    """Corpo de PATCH /quadras/{id} (tarefa 68). Envie só o que muda; as regras de cada campo
+    são as do cadastro. ``numero: null`` apaga o número; nos demais campos, ``null`` é
+    rejeitado. ``ativa: false`` tira a quadra da busca pública sem apagá-la."""
 
-    @field_validator("cep")
-    @classmethod
-    def _normalizar_cep(cls, v: str) -> str:
-        if not _CEP.match(v):
-            raise ValueError("CEP inválido. Use o formato 00000-000.")
-        digitos = v.replace("-", "")
-        return f"{digitos[:5]}-{digitos[5:]}"
+    # Sem "| None": omitir mantém o valor; enviar null é rejeitado como valor inválido.
+    nome: str = Field(default=None, min_length=1, max_length=150)  # type: ignore[assignment]
+    descricao: str = Field(default=None, min_length=1, max_length=DESCRICAO_MAX)  # type: ignore[assignment]
+    tipo_piso: TipoPiso = None  # type: ignore[assignment]
+    coberta: bool = None  # type: ignore[assignment]
+    limite_jogadores: int = Field(default=None, gt=0)  # type: ignore[assignment]
+    preco_hora: Decimal = Field(default=None, gt=0, max_digits=10, decimal_places=2)  # type: ignore[assignment]
+    endereco: str = Field(default=None, min_length=1, max_length=255)  # type: ignore[assignment]
+    numero: str | None = Field(default=None, max_length=20)
+    bairro: str = Field(default=None, min_length=1, max_length=100)  # type: ignore[assignment]
+    cidade: str = Field(default=None, min_length=1, max_length=100)  # type: ignore[assignment]
+    estado: str = Field(default=None, min_length=2, max_length=2)  # type: ignore[assignment]
+    cep: str = None  # type: ignore[assignment]
+    ativa: bool = None  # type: ignore[assignment]
+
+    @model_validator(mode="after")
+    def _algum_campo(self) -> "QuadraAtualizar":
+        if not self.model_fields_set:
+            raise ValueError("Informe ao menos um campo para alterar.")
+        return self
 
 
 class FotoQuadraPublica(BaseModel):

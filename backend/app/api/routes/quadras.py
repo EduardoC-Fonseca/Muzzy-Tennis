@@ -8,6 +8,7 @@ from app.models import PapelUsuario, TipoPiso, Usuario
 from app.schemas.common import Pagina
 from app.schemas.quadra import (
     FotoQuadraPublica,
+    QuadraAtualizar,
     QuadraCriar,
     QuadraPublica,
     QuadraResumo,
@@ -112,6 +113,25 @@ def criar_quadra(dados: QuadraCriar, db: DbSession, dono: DonoAtual) -> QuadraPu
     """Cria a quadra do proprietário autenticado. As fotos são enviadas em seguida, em
     ``POST /quadras/{id}/fotos``."""
     return QuadraPublica.model_validate(quadra_service.criar_quadra(db, dono, dados))
+
+
+@router.patch(
+    "/{quadra_id}",
+    response_model=QuadraPublica,
+    summary="Editar os dados da quadra (dono da quadra)",
+)
+def atualizar_quadra(
+    quadra_id: int, dados: QuadraAtualizar, db: DbSession, dono: DonoAtual
+) -> QuadraPublica:
+    """Altera só os campos enviados, com as mesmas regras do cadastro (tarefa 68). Só o dono da
+    quadra pode editá-la. ``ativa: false`` tira a quadra da busca pública e impede novas
+    reservas; ``ativa: true`` a reativa. Fotos e horários têm rotas próprias.
+
+    Erros: ``401 NAO_AUTENTICADO``, ``403 ACESSO_NEGADO`` (não é o dono),
+    ``404 QUADRA_NAO_ENCONTRADA`` e ``422 VALIDACAO``.
+    """
+    quadra = quadra_service.obter_quadra_do_dono(db, quadra_id, dono)
+    return QuadraPublica.model_validate(quadra_service.atualizar_quadra(db, quadra, dados))
 
 
 @router.post(

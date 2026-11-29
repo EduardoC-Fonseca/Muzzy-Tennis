@@ -1,4 +1,5 @@
-"""Cadastro de quadras e fotos (tarefa 12 — HU03, CT07–CT10) e consulta (tarefa 13)."""
+"""Cadastro de quadras e fotos (tarefa 12 — HU03, CT07–CT10), consulta (tarefa 13) e edição
+pelo dono (tarefa 68)."""
 
 import uuid
 from dataclasses import dataclass
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.config import settings
 from app.core.exceptions import AcessoNegadoError, NaoEncontradoError, RegraNegocioError
 from app.models import FotoQuadra, PapelUsuario, Quadra, TipoPiso, Usuario
-from app.schemas.quadra import FotoRejeitada, QuadraCriar
+from app.schemas.quadra import FotoRejeitada, QuadraAtualizar, QuadraCriar
 from app.services import armazenamento
 
 # Tipos aceitos, identificados pelo conteúdo do arquivo (assinatura), não pela extensão
@@ -56,6 +57,28 @@ def obter_quadra_para_gerenciar(db: Session, quadra_id: int, usuario: Usuario) -
     if usuario.papel != PapelUsuario.ADMINISTRADOR and quadra.dono_id != usuario.id:
         raise AcessoNegadoError("Você não pode alterar uma quadra de outro proprietário.")
     return quadra
+
+
+def obter_quadra_do_dono(db: Session, quadra_id: int, dono: Usuario) -> Quadra:
+    """Quadra que só o próprio dono pode editar (tarefa 68)."""
+    quadra = obter_quadra(db, quadra_id)
+    if quadra.dono_id != dono.id:
+        raise AcessoNegadoError("Você não pode alterar uma quadra de outro proprietário.")
+    return quadra
+
+
+def atualizar_quadra(db: Session, quadra: Quadra, dados: QuadraAtualizar) -> Quadra:
+    """Aplica só os campos enviados.
+
+    Reservas já feitas não mudam: guardam o valor pago (``valor_total``) e a quantidade de
+    jogadores. O novo ``preco_hora`` vale para os horários sem preço próprio nas próximas
+    reservas, e o novo ``limite_jogadores``, para as próximas reservas. Desativar a quadra a
+    tira da busca e impede novas reservas; as existentes continuam valendo.
+    """
+    for campo in dados.model_fields_set:
+        setattr(quadra, campo, getattr(dados, campo))
+    db.commit()
+    return obter_quadra(db, quadra.id)
 
 
 def _rejeitar(nome: str, code: str, motivo: str) -> FotoRejeitada:
