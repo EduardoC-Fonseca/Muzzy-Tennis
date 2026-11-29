@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.13.0 · **Última atualização:** 29/11/2026
+**Versão do contrato:** 0.14.0 · **Última atualização:** 29/11/2026
 
 ---
 
@@ -151,7 +151,7 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | `status_reserva` | `aguardando_pagamento`, `confirmada`, `cancelada`, `expirada`, `concluida` | Aguardando pagamento, Confirmada, Cancelada, Expirada, Concluída |
 | `status_pagamento` | `pendente`, `pago`, `falhou`, `estornado`, `estornado_parcialmente` | Pendente, Pago, Recusado, Estornado, Estornado parcialmente |
 | `metodo_pagamento` | `pix`, `cartao_credito`, `cartao_debito` | Pix, Cartão de crédito, Cartão de débito |
-| `status_estorno` | `pendente`, `processado`, `recusado` | *(próximas tarefas)* |
+| `status_estorno` | `pendente`, `processado`, `recusado` | Em processamento, Devolvido, Não devolvido |
 
 > ⚠️ **Pendência P01** ([`pendencias.md`](pendencias.md)): o enum `TipoSuperficie` do Flutter (`saibro`, `dura`, `gramaSintetica`, `carpete`) **não** corresponde a `tipo_piso`. Sugestão de substituição:
 >
@@ -608,11 +608,17 @@ Regras:
 - **Reserva confirmada (paga):** só pode ser cancelada com **pelo menos 24 horas** de antecedência do início do horário (CT05; `CANCELAMENTO_ANTECEDENCIA_HORAS`). O estorno é de **100%** do valor pago (`ESTORNO_PERCENTUAL_DENTRO_PRAZO`). Com menos de 24 horas, a resposta é `422 PRAZO_CANCELAMENTO_EXCEDIDO` e nada muda (CT06).
 - **Reserva aguardando pagamento:** pode ser cancelada a qualquer momento, sem estorno (nada foi pago).
 - O horário volta para a disponibilidade e o **dono da quadra recebe um aviso por e-mail** (CT14).
-- `valor_estorno` informa quanto será devolvido; o processamento do estorno é a tarefa 54.
+- **Estorno (tarefa 54):** cada pagamento aprovado da reserva gera um item em `estornos`, enviado na hora ao provedor de pagamento (simulado). `valor_estorno` é a soma desses itens. Status de cada estorno:
+  - `processado`: o valor foi devolvido; o pagamento passa a `estornado` (ou `estornado_parcialmente`, se o percentual for menor que 100%);
+  - `pendente`: o provedor não respondeu; o backend tenta de novo sozinho, a cada minuto;
+  - `recusado`: o provedor recusou a devolução; o pagamento continua `pago` e o caso precisa ser resolvido fora do sistema.
+- O cancelamento vale em qualquer desses casos: a reserva fica `cancelada` e o horário, livre.
 
 ```json
 201 { "cancelamento": { "motivo": "Vou viajar", "dentro_regra_24h": true, "percentual_estorno": 100.0,
-                        "valor_estorno": 80.0, "cancelado_em": "2026-11-29T14:41:23.704545Z" },
+                        "valor_estorno": 80.0, "cancelado_em": "2026-11-29T14:41:23.704545Z",
+                        "estornos": [ { "valor": 80.0, "status": "processado", "codigo_transacao": "SIM-CD5F34A5A8824B8D980D",
+                                        "solicitado_em": "2026-11-29T14:41:23Z", "processado_em": "2026-11-29T14:41:23Z" } ] },
       "reserva": { "codigo": "MZ-7K4P2QXA", "status": "cancelada", "...": "demais campos como em 6.12" } }
 ```
 
@@ -797,7 +803,8 @@ Enquanto o pagamento for simulado, a tela pode ter uma opção de demonstração
 
 ```
 [Reserva] → "Cancelar reserva" → confirmar e-mail (+ motivo opcional) → POST /reservas/{codigo}/cancelamento
-    ├─ 201 → [Reserva cancelada]: valor_estorno ("R$ 80,00 serão devolvidos" ou "nada foi cobrado")
+    ├─ 201 → [Reserva cancelada]: valor_estorno e status de cada estorno
+    │        ("R$ 80,00 devolvidos", "devolução em processamento" ou "nada foi cobrado")
     ├─ 422 PRAZO_CANCELAMENTO_EXCEDIDO → "Só é possível cancelar até 24 horas antes"
     ├─ 404 RESERVA_NAO_ENCONTRADA → "Confira o código e o e-mail"
     └─ 409 RESERVA_CANCELADA / RESERVA_EXPIRADA / RESERVA_CONCLUIDA → mostrar `detail`
@@ -834,7 +841,6 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Tarefa (EAP) | Funcionalidade | Endpoint previsto |
 |---|---|---|
-| 54 | Estorno (registro e processamento do valor devolvido) | sem endpoint novo: segue o cancelamento (6.14) |
 | 18, 49 | Consulta de reservas | `GET /reservas/{codigo}`, `GET /quadras/{id}/reservas` |
 | 19, 21, 55 | Gestão de usuários (admin) | `GET /usuarios`, `PATCH /usuarios/{id}/status` |
 | 24, 25 | Avaliações | `POST /reservas/{codigo}/avaliacao`, `GET /quadras/{id}/avaliacoes` |
@@ -843,6 +849,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.14.0 | 29/11/2026 | Estorno no cancelamento (tarefa 54): `CancelamentoPublico` ganha `estornos` (`valor`, `status`, `codigo_transacao`, `solicitado_em`, `processado_em`), e o pagamento passa a `estornado` ou `estornado_parcialmente`. Estornos pendentes por falha do provedor são reenviados pela rotina periódica. Rótulos de `status_estorno`. Removida dos planejados. |
 | 0.13.0 | 29/11/2026 | Edição da quadra pelo dono (tarefa 68, adicionada ao cronograma): `PATCH /quadras/{quadra_id}` (6.15), parcial, com as regras do cadastro e o campo `ativa` para desativar e reativar a quadra. Fluxo 7.13. |
 | 0.12.0 | 29/11/2026 | Cancelamento da reserva pelo cliente (tarefa 16): `POST /reservas/{codigo}/cancelamento` (6.14), com confirmação do e-mail. Confirmada, só com 24 horas de antecedência (CT05/CT06) e estorno de 100%; aguardando pagamento, a qualquer momento e sem estorno. Libera o horário e avisa o dono por e-mail (CT14). Novo código `PRAZO_CANCELAMENTO_EXCEDIDO`. Fluxo 7.12. |
 | 0.11.0 | 28/11/2026 | Expiração automática das reservas não pagas (tarefa 53, CT03): uma rotina do backend, a cada `EXPIRACAO_INTERVALO_SEGUNDOS` (padrão 60), marca como `expirada` as reservas `aguardando_pagamento` com `expira_em` vencido e devolve o horário à disponibilidade. Sem endpoint novo nem mudança de campos. Removida dos planejados. |
