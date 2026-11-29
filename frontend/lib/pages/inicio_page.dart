@@ -110,25 +110,20 @@ class InicioPage extends StatelessWidget {
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
+                final alturaMinima = constraints.maxWidth >= 1250 ? 690.0 : 620.0;
+                final alturaHero = constraints.maxHeight > alturaMinima ? constraints.maxHeight : alturaMinima;
                 return SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const HeroSection(),
-                        AppFooter(
-                          onSobreNos: () => _mostrarSobreNos(context),
-                          onComoFunciona: () => _mostrarComoFunciona(context),
-                        ),
-                      ],
-                    ),
+                  child: SizedBox(
+                    height: alturaHero,
+                    child: const HeroSection(),
                   ),
                 );
               },
             ),
+          ),
+          AppFooter(
+            onSobreNos: () => _mostrarSobreNos(context),
+            onComoFunciona: () => _mostrarComoFunciona(context),
           ),
         ],
       ),
