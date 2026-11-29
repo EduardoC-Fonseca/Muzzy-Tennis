@@ -18,6 +18,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import settings
 from app.core.security import hash_senha
 from app.db.session import get_db
 from app.main import app
@@ -72,7 +73,9 @@ def db(engine: Engine) -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(db: Session) -> Iterator[TestClient]:
+def client(db: Session, monkeypatch) -> Iterator[TestClient]:
+    # A rotina periódica (tarefa 53) usaria o banco real, não a sessão do teste; é testada à parte.
+    monkeypatch.setattr(settings, "expiracao_intervalo_segundos", 0)
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as c:
         yield c
