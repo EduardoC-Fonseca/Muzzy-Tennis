@@ -93,6 +93,37 @@ class PagamentoCriar(BaseModel):
     )
 
 
+class CancelamentoCriar(BaseModel):
+    """Corpo de POST /reservas/{codigo}/cancelamento. O cliente confirma o e-mail usado na
+    reserva: só o código não basta para cancelar."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+    motivo: str | None = Field(default=None, max_length=300)
+
+    @field_validator("motivo")
+    @classmethod
+    def _motivo(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        return v or None
+
+
+class CancelamentoPublico(BaseModel):
+    motivo: str | None
+    dentro_regra_24h: bool = Field(
+        description="Se o cancelamento foi feito com a antecedência mínima (24 horas)"
+    )
+    percentual_estorno: Dinheiro = Field(description="Percentual do valor pago a devolver")
+    valor_estorno: Dinheiro = Field(description="Valor a devolver ao cliente (0 se nada foi pago)")
+    cancelado_em: DataHoraUTC
+
+
+class CancelamentoRealizado(BaseModel):
+    cancelamento: CancelamentoPublico
+    reserva: ReservaPublica
+
+
 class PagamentoPublico(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

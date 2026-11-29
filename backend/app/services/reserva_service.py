@@ -1,5 +1,6 @@
-"""Reserva do cliente sem login: criação (tarefa 14 — HU01, CT01, CT02, CT04) e pagamento
-(tarefa 15 — CT01, CT13).
+"""Reserva do cliente sem login: criação (tarefa 14 — HU01, CT01, CT02, CT04), pagamento
+(tarefa 15 — CT01, CT13), expiração (tarefa 53 — CT03) e cancelamento (tarefa 16 — HU02, CT05,
+CT06, CT14).
 
 A reserva nasce ``aguardando_pagamento`` e já ocupa o horário (``reservado``), para que
 ninguém mais o reserve enquanto o cliente paga. O prazo para pagar fica em ``expira_em``
@@ -40,7 +41,7 @@ from app.models import (
     Usuario,
 )
 from app.schemas.common import DataHoraUTC
-from app.schemas.reserva import PagamentoCriar, ReservaCriar
+from app.schemas.reserva import CancelamentoCriar, PagamentoCriar, ReservaCriar
 from app.services import horario_service
 from app.services.provedor_pagamento import obter_provedor
 
@@ -191,21 +192,29 @@ def prazo_de_pagamento_vencido(reserva: Reserva) -> bool:
 MOTIVO_EXPIRACAO = "Prazo para pagamento encerrado sem pagamento aprovado."
 
 
+def dentro_do_prazo_de_cancelamento(horario: HorarioQuadra) -> bool:
+    """Se faltam pelo menos ``CANCELAMENTO_ANTECEDENCIA_HORAS`` (24) para o início do horário.
+    Data e hora do horário são locais (``app.core.tempo``)."""
+    inicio = datetime.combine(horario.data, horario.hora_inicio)
+    return inicio - agora_local() >= timedelta(hours=settings.cancelamento_antecedencia_horas)
+
+
+def _liberar_horario(horario: HorarioQuadra) -> None:
+    """Devolve o horário à disponibilidade, a menos que o dono o tenha bloqueado."""
+    if horario.status == StatusHorario.RESERVADO:
+        horario.status = StatusHorario.DISPONIVEL
+
+
 def expirar_reserva(reserva: Reserva) -> None:
     """Marca a reserva como expirada, libera o horário (CT03) e registra o cancelamento
     automático, com ``cancelado_por_id`` nulo (decisão D2). Não faz commit."""
-    horario = reserva.horario
-    inicio = datetime.combine(horario.data, horario.hora_inicio)
-    antecedencia = timedelta(hours=settings.cancelamento_antecedencia_horas)
-
     reserva.status = StatusReserva.EXPIRADA
-    if horario.status == StatusHorario.RESERVADO:
-        horario.status = StatusHorario.DISPONIVEL
+    _liberar_horario(reserva.horario)
     if reserva.cancelamento is None:
         reserva.cancelamento = Cancelamento(
             cancelado_por_id=None,  # sistema
             motivo=MOTIVO_EXPIRACAO,
-            dentro_regra_24h=inicio - agora_local() >= antecedencia,
+            dentro_regra_24h=dentro_do_prazo_de_cancelamento(reserva.horario),
             percentual_estorno=Decimal(0),  # nada foi pago
         )
 
@@ -284,3 +293,72 @@ def pagar_reserva(db: Session, codigo: str, dados: PagamentoCriar) -> tuple[Paga
             },
         )
     return pagamento, reserva
+
+
+# --- Cancelamento pelo cliente (tarefa 16) ---------------------------------------------------
+
+_CENTAVOS = Decimal("0.01")
+
+
+def valor_pago(reserva: Reserva) -> Decimal:
+    return sum(
+        (p.valor for p in reserva.pagamentos if p.status == StatusPagamento.PAGO), Decimal(0)
+    )
+
+
+def valor_do_estorno(reserva: Reserva) -> Decimal:
+    """Quanto do valor pago volta ao cliente, conforme o ``percentual_estorno`` do
+    cancelamento. O estorno em si (registro e processamento) é a tarefa 54."""
+    cancelamento = reserva.cancelamento
+    if cancelamento is None:
+        return Decimal(0)
+    return (valor_pago(reserva) * cancelamento.percentual_estorno / 100).quantize(_CENTAVOS)
+
+
+def cancelar_reserva(db: Session, codigo: str, dados: CancelamentoCriar) -> Reserva:
+    """Cancela a reserva a pedido do cliente (HU02).
+
+    - O cliente confirma o e-mail da reserva; se não bater, a resposta é a mesma de um código
+      inexistente (``404``), para não revelar que a reserva existe.
+    - Confirmada: só com pelo menos 24 horas de antecedência (CT05). Com menos, a resposta é
+      ``422 PRAZO_CANCELAMENTO_EXCEDIDO`` e nada muda (CT06). Dentro do prazo, o
+      ``percentual_estorno`` é ``ESTORNO_PERCENTUAL_DENTRO_PRAZO`` (100%).
+    - Aguardando pagamento: pode ser cancelada a qualquer momento, sem estorno (nada foi
+      pago). O prazo vencido expira a reserva e responde ``409 RESERVA_EXPIRADA``.
+    - O horário volta para a disponibilidade e o cancelamento é registrado com o cliente em
+      ``cancelado_por_id`` (D2). O aviso ao dono (CT14) é enviado pela rota, depois do commit.
+    """
+    reserva = obter_reserva_por_codigo(db, codigo, travar=True)
+    if reserva.cliente.email != dados.email:
+        raise NaoEncontradoError("Reserva não encontrada.", code="RESERVA_NAO_ENCONTRADA")
+
+    if prazo_de_pagamento_vencido(reserva):
+        expirar_reserva(reserva)
+        db.commit()
+    if reserva.status not in (StatusReserva.AGUARDANDO_PAGAMENTO, StatusReserva.CONFIRMADA):
+        detail, code = _MOTIVO_STATUS[reserva.status]
+        raise ConflitoError(detail, code=code)
+
+    dentro_do_prazo = dentro_do_prazo_de_cancelamento(reserva.horario)
+    if reserva.status == StatusReserva.CONFIRMADA and not dentro_do_prazo:
+        horas = settings.cancelamento_antecedencia_horas
+        raise RegraNegocioError(
+            f"O prazo para cancelar terminou: o cancelamento só é permitido até {horas} horas "
+            "antes do início do horário.",
+            code="PRAZO_CANCELAMENTO_EXCEDIDO",
+            extra={"antecedencia_minima_horas": horas},
+        )
+
+    houve_pagamento = valor_pago(reserva) > 0
+    reserva.status = StatusReserva.CANCELADA
+    _liberar_horario(reserva.horario)
+    reserva.cancelamento = Cancelamento(
+        cancelado_por_id=reserva.cliente_id,
+        motivo=dados.motivo,
+        dentro_regra_24h=dentro_do_prazo,
+        percentual_estorno=(
+            Decimal(settings.estorno_percentual_dentro_prazo) if houve_pagamento else Decimal(0)
+        ),
+    )
+    db.commit()
+    return reserva

@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     fuso_horario: str = "America/Sao_Paulo"  # datas/horas dos horários são locais da quadra
     horarios_max_dias_por_operacao: int = 92  # geração e consulta de horários (~3 meses)
 
+    # E-mail (aviso ao dono quando uma reserva é cancelada, CT14). Sem SMTP_HOST, o e-mail não é
+    # enviado: o conteúdo vai para o log (desenvolvimento).
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_usuario: str | None = None
+    smtp_senha: str | None = None
+    smtp_starttls: bool = True
+    email_remetente: str = "Muzzi Tennis <nao-responda@muzzi.local>"
+
     upload_dir: str = "uploads"
     upload_max_bytes: int = 5 * 1024 * 1024
     fotos_max_por_quadra: int = 10

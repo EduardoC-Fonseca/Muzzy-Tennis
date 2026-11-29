@@ -1,17 +1,20 @@
-"""Reservas do cliente, sem login: criação (tarefa 14) e pagamento (tarefa 15).
-Consulta e cancelamento: tarefas 16 e 18."""
+"""Reservas do cliente, sem login: criação (tarefa 14), pagamento (tarefa 15) e cancelamento
+(tarefa 16). Consulta: tarefas 18 e 49."""
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, BackgroundTasks, status
 
 from app.api.deps import DbSession
 from app.schemas.reserva import (
+    CancelamentoCriar,
+    CancelamentoPublico,
+    CancelamentoRealizado,
     PagamentoCriar,
     PagamentoPublico,
     PagamentoRealizado,
     ReservaCriar,
     ReservaPublica,
 )
-from app.services import reserva_service
+from app.services import notificacao, reserva_service
 
 router = APIRouter(prefix="/reservas", tags=["Reservas"])
 
@@ -53,5 +56,41 @@ def pagar_reserva(codigo: str, dados: PagamentoCriar, db: DbSession) -> Pagament
     pagamento, reserva = reserva_service.pagar_reserva(db, codigo, dados)
     return PagamentoRealizado(
         pagamento=PagamentoPublico.model_validate(pagamento),
+        reserva=ReservaPublica.model_validate(reserva),
+    )
+
+
+@router.post(
+    "/{codigo}/cancelamento",
+    response_model=CancelamentoRealizado,
+    status_code=status.HTTP_201_CREATED,
+    summary="Cancelar a reserva (cliente, sem login)",
+)
+def cancelar_reserva(
+    codigo: str, dados: CancelamentoCriar, db: DbSession, tarefas: BackgroundTasks
+) -> CancelamentoRealizado:
+    """O cliente cancela pelo ``codigo`` da reserva, confirmando o ``email`` usado nela (HU02).
+    O horário volta para a disponibilidade e o dono da quadra recebe um aviso por e-mail (CT14).
+
+    - Reserva **confirmada**: só até 24 horas antes do início (CT05); o estorno é de 100% do
+      valor pago (``percentual_estorno`` e ``valor_estorno``). Com menos de 24 horas:
+      ``422 PRAZO_CANCELAMENTO_EXCEDIDO`` (CT06).
+    - Reserva **aguardando pagamento**: pode ser cancelada a qualquer momento, sem estorno.
+
+    Erros: ``404 RESERVA_NAO_ENCONTRADA`` (código inexistente ou e-mail diferente),
+    ``409 RESERVA_CANCELADA``, ``409 RESERVA_EXPIRADA``, ``409 RESERVA_CONCLUIDA``,
+    ``422 PRAZO_CANCELAMENTO_EXCEDIDO`` e ``422 VALIDACAO``.
+    """
+    reserva = reserva_service.cancelar_reserva(db, codigo, dados)
+    tarefas.add_task(notificacao.enviar_email, notificacao.aviso_de_cancelamento_ao_dono(reserva))
+    cancelamento = reserva.cancelamento
+    return CancelamentoRealizado(
+        cancelamento=CancelamentoPublico(
+            motivo=cancelamento.motivo,
+            dentro_regra_24h=cancelamento.dentro_regra_24h,
+            percentual_estorno=cancelamento.percentual_estorno,
+            valor_estorno=reserva_service.valor_do_estorno(reserva),
+            cancelado_em=cancelamento.cancelado_em,
+        ),
         reserva=ReservaPublica.model_validate(reserva),
     )

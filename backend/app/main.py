@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -13,6 +14,19 @@ from app.core.config import settings
 from app.core.exceptions import registrar_handlers
 
 
+def _configurar_log_da_aplicacao() -> None:
+    """Mostra os logs ``INFO`` da aplicação (ex.: reservas expiradas, e-mails em modo de
+    desenvolvimento). O uvicorn só configura os próprios loggers; o raiz não é alterado para não
+    ligar o log de SQL do SQLAlchemy."""
+    logger = logging.getLogger("app")
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     [%(name)s] %(message)s"))
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     async with rotinas_periodicas():  # expiração das reservas vencidas (tarefa 53)
@@ -20,6 +34,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    _configurar_log_da_aplicacao()
     app = FastAPI(
         title=settings.app_name,
         version="0.1.0",
