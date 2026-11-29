@@ -8,6 +8,7 @@ from app.schemas.reserva import (
     CancelamentoCriar,
     CancelamentoPublico,
     CancelamentoRealizado,
+    EstornoPublico,
     PagamentoCriar,
     PagamentoPublico,
     PagamentoRealizado,
@@ -72,9 +73,9 @@ def cancelar_reserva(
     """O cliente cancela pelo ``codigo`` da reserva, confirmando o ``email`` usado nela (HU02).
     O horário volta para a disponibilidade e o dono da quadra recebe um aviso por e-mail (CT14).
 
-    - Reserva **confirmada**: só até 24 horas antes do início (CT05); o estorno é de 100% do
-      valor pago (``percentual_estorno`` e ``valor_estorno``). Com menos de 24 horas:
-      ``422 PRAZO_CANCELAMENTO_EXCEDIDO`` (CT06).
+    - Reserva **confirmada**: só até 24 horas antes do início (CT05); 100% do valor pago é
+      estornado pelo provedor de pagamento (``valor_estorno`` e ``estornos``, tarefa 54). Com
+      menos de 24 horas: ``422 PRAZO_CANCELAMENTO_EXCEDIDO`` (CT06).
     - Reserva **aguardando pagamento**: pode ser cancelada a qualquer momento, sem estorno.
 
     Erros: ``404 RESERVA_NAO_ENCONTRADA`` (código inexistente ou e-mail diferente),
@@ -91,6 +92,7 @@ def cancelar_reserva(
             percentual_estorno=cancelamento.percentual_estorno,
             valor_estorno=reserva_service.valor_do_estorno(reserva),
             cancelado_em=cancelamento.cancelado_em,
+            estornos=[EstornoPublico.model_validate(e) for e in cancelamento.estornos],
         ),
         reserva=ReservaPublica.model_validate(reserva),
     )

@@ -4,7 +4,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models.enums import MetodoPagamento, StatusPagamento, StatusReserva
+from app.models.enums import MetodoPagamento, StatusEstorno, StatusPagamento, StatusReserva
 from app.schemas.common import DataHoraUTC, Dinheiro
 from app.schemas.horario import Hora
 from app.schemas.usuario import Email, Nome, Telefone
@@ -109,6 +109,18 @@ class CancelamentoCriar(BaseModel):
         return v or None
 
 
+class EstornoPublico(BaseModel):
+    """Devolução de um pagamento (tarefa 54)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    valor: Dinheiro
+    status: StatusEstorno
+    codigo_transacao: str | None
+    solicitado_em: DataHoraUTC
+    processado_em: DataHoraUTC | None
+
+
 class CancelamentoPublico(BaseModel):
     motivo: str | None
     dentro_regra_24h: bool = Field(
@@ -117,6 +129,9 @@ class CancelamentoPublico(BaseModel):
     percentual_estorno: Dinheiro = Field(description="Percentual do valor pago a devolver")
     valor_estorno: Dinheiro = Field(description="Valor a devolver ao cliente (0 se nada foi pago)")
     cancelado_em: DataHoraUTC
+    estornos: list[EstornoPublico] = Field(
+        description="Um por pagamento aprovado; vazio se nada foi pago"
+    )
 
 
 class CancelamentoRealizado(BaseModel):

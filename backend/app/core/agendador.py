@@ -1,4 +1,5 @@
-"""Rotina periódica da API: expira as reservas cujo prazo de pagamento terminou (tarefa 53, CT03).
+"""Rotina periódica da API: expira as reservas cujo prazo de pagamento terminou (tarefa 53, CT03)
+e tenta de novo os estornos que ficaram pendentes por falha do provedor (tarefa 54).
 
 Roda dentro do processo da API, iniciada no ``lifespan`` do FastAPI, a cada
 ``EXPIRACAO_INTERVALO_SEGUNDOS`` (0 desliga). Com vários workers, cada um roda a sua; as
@@ -13,6 +14,7 @@ from collections.abc import AsyncIterator
 
 from app.core.config import settings
 from app.db.session import SessionLocal
+from app.services.estorno_service import processar_estornos_pendentes
 from app.services.reserva_service import expirar_reservas_vencidas
 
 logger = logging.getLogger(__name__)
@@ -22,8 +24,11 @@ def executar_expiracao() -> int:
     """Uma execução da rotina, com sessão própria. Devolve quantas reservas expiraram."""
     with SessionLocal() as db:
         total = expirar_reservas_vencidas(db)
+        estornos = processar_estornos_pendentes(db)
     if total:
         logger.info("Reservas expiradas por falta de pagamento: %d", total)
+    if estornos:
+        logger.info("Estornos pendentes reenviados ao provedor: %d", estornos)
     return total
 
 

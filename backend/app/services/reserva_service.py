@@ -42,7 +42,7 @@ from app.models import (
 )
 from app.schemas.common import DataHoraUTC
 from app.schemas.reserva import CancelamentoCriar, PagamentoCriar, ReservaCriar
-from app.services import horario_service
+from app.services import estorno_service, horario_service
 from app.services.provedor_pagamento import obter_provedor
 
 # Reservas que ocupam o horário e contam no limite diário do cliente.
@@ -297,8 +297,6 @@ def pagar_reserva(db: Session, codigo: str, dados: PagamentoCriar) -> tuple[Paga
 
 # --- Cancelamento pelo cliente (tarefa 16) ---------------------------------------------------
 
-_CENTAVOS = Decimal("0.01")
-
 
 def valor_pago(reserva: Reserva) -> Decimal:
     return sum(
@@ -308,11 +306,11 @@ def valor_pago(reserva: Reserva) -> Decimal:
 
 def valor_do_estorno(reserva: Reserva) -> Decimal:
     """Quanto do valor pago volta ao cliente, conforme o ``percentual_estorno`` do
-    cancelamento. O estorno em si (registro e processamento) é a tarefa 54."""
+    cancelamento: a soma dos estornos solicitados (tarefa 54)."""
     cancelamento = reserva.cancelamento
     if cancelamento is None:
         return Decimal(0)
-    return (valor_pago(reserva) * cancelamento.percentual_estorno / 100).quantize(_CENTAVOS)
+    return sum((e.valor for e in cancelamento.estornos), Decimal(0))
 
 
 def cancelar_reserva(db: Session, codigo: str, dados: CancelamentoCriar) -> Reserva:
@@ -352,7 +350,7 @@ def cancelar_reserva(db: Session, codigo: str, dados: CancelamentoCriar) -> Rese
     houve_pagamento = valor_pago(reserva) > 0
     reserva.status = StatusReserva.CANCELADA
     _liberar_horario(reserva.horario)
-    reserva.cancelamento = Cancelamento(
+    cancelamento = Cancelamento(
         cancelado_por_id=reserva.cliente_id,
         motivo=dados.motivo,
         dentro_regra_24h=dentro_do_prazo,
@@ -360,5 +358,12 @@ def cancelar_reserva(db: Session, codigo: str, dados: CancelamentoCriar) -> Rese
             Decimal(settings.estorno_percentual_dentro_prazo) if houve_pagamento else Decimal(0)
         ),
     )
-    db.commit()
+    reserva.cancelamento = cancelamento
+    estornos = estorno_service.solicitar_estornos(cancelamento, reserva.pagamentos)
+    db.add_all(estornos)
+    db.commit()  # o cancelamento vale mesmo que o provedor falhe: o estorno fica pendente
+
+    for estorno in estornos:  # tarefa 54: devolve o valor pelo provedor de pagamento
+        estorno_service.processar_estorno(db, estorno.id)
+    db.refresh(cancelamento)
     return reserva

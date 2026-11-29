@@ -71,6 +71,9 @@ def aviso_de_cancelamento_ao_dono(reserva: Reserva) -> MensagemEmail:
         f"Jogadores: {reserva.quantidade_jogadores}",
         f"Valor da reserva: {_reais(reserva.valor_total)}",
     ]
+    estornado = sum((e.valor for e in cancelamento.estornos), 0) if cancelamento else 0
+    if estornado:
+        linhas.append(f"Valor devolvido ao cliente: {_reais(estornado)}")
     if cancelamento and cancelamento.motivo:
         linhas.append(f"Motivo informado: {cancelamento.motivo}")
     linhas += ["", "Muzzi Tennis"]

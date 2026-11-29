@@ -34,6 +34,10 @@ class ProvedorPagamento(Protocol):
         resultado_simulado: ResultadoSimulado = "aprovado",
     ) -> ResultadoPagamento: ...
 
+    def estornar(self, *, transacao_original: str, valor: Decimal) -> ResultadoPagamento:
+        """Devolve ``valor`` da cobrança ``transacao_original`` (tarefa 54)."""
+        ...
+
 
 class ProvedorSimulado:
     """Aprova o pagamento, a menos que ``resultado_simulado`` peça a recusa. Serve para
@@ -55,6 +59,12 @@ class ProvedorSimulado:
                 motivo="Pagamento recusado pela operadora (simulação).",
             )
         return ResultadoPagamento(aprovado=True, codigo_transacao=codigo)
+
+    def estornar(self, *, transacao_original: str, valor: Decimal) -> ResultadoPagamento:
+        """Sempre aprova: na simulação, o valor volta ao cliente na hora."""
+        return ResultadoPagamento(
+            aprovado=True, codigo_transacao=f"SIM-{uuid.uuid4().hex[:20].upper()}"
+        )
 
 
 def obter_provedor() -> ProvedorPagamento:
