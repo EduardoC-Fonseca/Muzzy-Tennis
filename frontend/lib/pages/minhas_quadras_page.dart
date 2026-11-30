@@ -9,12 +9,12 @@ class MinhasQuadrasPage extends StatefulWidget {
   const MinhasQuadrasPage({super.key});
 
   @override
-  State<MinhasQuadrasPage> createState() =>
-      _MinhasQuadrasPageState();
+  State<MinhasQuadrasPage> createState() => _MinhasQuadrasPageState();
 }
 
 class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
   final QuadraService _servico = QuadraService();
+  int? _quadraAbrindoId;
   late Future<List<Map<String, dynamic>>> _quadras;
 
   @override
@@ -62,24 +62,15 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 24,
-        vertical: 64,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 64),
       decoration: BoxDecoration(
         color: AppTheme.superficiePreta,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppTheme.bordaPreta,
-        ),
+        border: Border.all(color: AppTheme.bordaPreta),
       ),
       child: Column(
         children: [
-          Icon(
-            icone,
-            size: 52,
-            color: AppTheme.verdeMuzziTennis,
-          ),
+          Icon(icone, size: 52, color: AppTheme.verdeMuzziTennis),
           const SizedBox(height: 20),
           Text(
             titulo,
@@ -106,10 +97,7 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
   }
 
   Widget _cardQuadra(Map<String, dynamic> quadra) {
-    final nome = _texto(
-      quadra['nome'],
-      padrao: 'Quadra sem nome',
-    );
+    final nome = _texto(quadra['nome'], padrao: 'Quadra sem nome');
     final localizacao = _localizacao(quadra);
     final situacao = _situacao(quadra);
     final corSituacao = situacao == 'ATIVA' ? AppTheme.verdeMuzziTennis : situacao == 'INATIVA' ? AppTheme.laranjaOcupado : AppTheme.textoCinza;
@@ -128,12 +116,12 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
     final preco = valorPreco is num ? valorPreco.toDouble() : double.tryParse(valorPreco?.toString() ?? '');
     final textoPreco = preco == null ? 'Preço não informado' : 'R\$ ${preco.toStringAsFixed(2).replaceAll('.', ',')}/hora';
     
-  Widget informacao(String titulo, String valor) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          titulo,
+    Widget informacao(String titulo, String valor) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            titulo,
             style: GoogleFonts.barlowCondensed(
               fontSize: 13,
               fontWeight: FontWeight.w700,
@@ -158,9 +146,7 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
       decoration: BoxDecoration(
         color: AppTheme.superficiePreta,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppTheme.bordaPreta,
-        ),
+        border: Border.all(color: AppTheme.bordaPreta),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,9 +200,7 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
           ),
 
           const SizedBox(height: 24),
-          Divider(
-            color: AppTheme.bordaPreta,
-          ),
+          Divider(color: AppTheme.bordaPreta),
 
           const SizedBox(height: 16),
           Text(
@@ -242,24 +226,71 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () {
-                showDialog<void>(
-                  context: context,
-                  builder: (context) => EditarQuadraDialog(
-                    quadra: quadra,
-                  ),
-                );
-              },
-              icon: const Icon(Icons.settings_outlined),
-              label: const Text('GERENCIAR QUADRA'),
+              onPressed: _quadraAbrindoId != null ? null : () async {
+                      final quadraId = (quadra['id'] as num).toInt();
+                      setState(() {
+                        _quadraAbrindoId = quadraId;
+                      });
+
+                      try {
+                        final detalhes = await _servico.obterDetalhesQuadra(
+                          quadraId,
+                        );
+                        if (!mounted) return;
+                          final salvou = await showDialog<bool>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (context) => EditarQuadraDialog(
+                              quadra: detalhes,
+                            ),
+                          );
+
+                          if (!mounted) return;
+
+                          if (salvou == true) {
+                            _atualizar();
+
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Quadra atualizada com sucesso!',
+                                ),
+                              ),
+                            );
+                          }
+                      } 
+                      catch (erro) {
+                        if (!mounted) return;
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              erro.toString().replaceFirst('Exception: ', ''),
+                            ),
+                          ),
+                        );
+                      } 
+                      finally {
+                        if (mounted) {
+                          setState(() {
+                            _quadraAbrindoId = null;
+                          });
+                        }
+                      }
+                    },
+              icon: _quadraAbrindoId == quadra['id'] ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.settings_outlined),
+              label: Text(
+                _quadraAbrindoId == quadra['id'] ? 'CARREGANDO...' : 'GERENCIAR QUADRA',
+              ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppTheme.verdeMuzziTennis,
-                side: const BorderSide(
-                  color: AppTheme.verdeMuzziTennis,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  vertical: 16,
-                ),
+                side: const BorderSide(color: AppTheme.verdeMuzziTennis),
+                padding: const EdgeInsets.symmetric(vertical: 16),
               ),
             ),
           ),
@@ -268,21 +299,17 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
     );
   }
 
-
   Widget _listaQuadras(List<Map<String, dynamic>> quadras) {
     return LayoutBuilder(
       builder: (context, constraints) {
         const espacamento = 20.0;
         final colunas = constraints.maxWidth >= 1100 ? 3 : constraints.maxWidth >= 700 ? 2 : 1;
-        final larguraCard =(constraints.maxWidth - (colunas - 1) * espacamento) / colunas;
+        final larguraCard = (constraints.maxWidth - (colunas - 1) * espacamento) / colunas;
         return Wrap(
           spacing: espacamento,
           runSpacing: espacamento,
           children: quadras.map((quadra) {
-            return SizedBox(
-              width: larguraCard,
-              child: _cardQuadra(quadra),
-            );
+            return SizedBox(width: larguraCard, child: _cardQuadra(quadra));
           }).toList(),
         );
       },
@@ -325,22 +352,19 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
     );
   }
 
+  Widget _imagemQuadra(Map<String, dynamic> quadra) {
+    final foto = quadra['foto_principal'];
+    String? caminho;
+    if (foto is Map) {
+      caminho = foto['url']?.toString();
+    } else if (foto is String) {
+      caminho = foto;
+    }
 
-Widget _imagemQuadra(Map<String, dynamic> quadra) {
-  final foto = quadra['foto_principal'];
-  String? caminho;
-  if (foto is Map) {
-    caminho = foto['url']?.toString();
-  } 
-  else if (foto is String) {
-    caminho = foto;
-  }
-
-  Widget imagemIndisponivel() {
+    Widget imagemIndisponivel() {
       return Container(
         width: double.infinity,
-        height: 220
-        ,
+        height: 220,
         decoration: BoxDecoration(
           color: AppTheme.fundoPreto,
           borderRadius: BorderRadius.circular(8),
@@ -367,6 +391,7 @@ Widget _imagemQuadra(Map<String, dynamic> quadra) {
         ),
       );
     }
+
     if (caminho == null || caminho.trim().isEmpty) {
       return imagemIndisponivel();
     }
@@ -385,7 +410,6 @@ Widget _imagemQuadra(Map<String, dynamic> quadra) {
     );
   }
 
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -396,9 +420,7 @@ Widget _imagemQuadra(Map<String, dynamic> quadra) {
           Expanded(
             child: SingleChildScrollView(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  48, 20, 48, 40,
-                ),
+                padding: const EdgeInsets.fromLTRB(48, 20, 48, 40),
                 child: SizedBox(
                   width: double.infinity,
                   child: Column(

@@ -1,6 +1,7 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
+import 'package:muzzi_tennis/services/quadras_service.dart';
 
 class EditarQuadraDialog extends StatefulWidget {
   final Map<String, dynamic> quadra;
@@ -17,10 +18,13 @@ class EditarQuadraDialog extends StatefulWidget {
 
 class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
   late final Map<String, TextEditingController> _campos;
+  final QuadraService _servico = QuadraService();
 
   String? _tipoPiso;
   bool _coberta = false;
   bool _ativa = false;
+  bool _salvando = false;
+  String? _erroSalvar;
 
   @override
   void initState() {
@@ -273,6 +277,152 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
     );
   }
 
+
+  Map<String, dynamic> _obterAlteracoes() {
+    final original = widget.quadra;
+    final alteracoes = <String, dynamic>{};
+
+    const camposTexto = {
+      'nome': 'nome da quadra',
+      'descricao': 'descrição',
+      'endereco': 'endereço',
+      'numero': 'número',
+      'bairro': 'bairro',
+      'cidade': 'cidade',
+      'estado': 'estado',
+      'cep': 'CEP',
+    };
+
+    for (final campo in camposTexto.entries) {
+      final chave = campo.key;
+      var novo = _campos[chave]!.text.trim();
+      var anterior = (original[chave] ?? '').toString().trim();
+
+      if (chave == 'estado') {
+        novo = novo.toUpperCase();
+        anterior = anterior.toUpperCase();
+      }
+
+      if (chave == 'cep') {
+        final novoSemMascara = novo.replaceAll(RegExp(r'\D'), '');
+        final anteriorSemMascara = anterior.replaceAll(RegExp(r'\D'), '');
+        if (novoSemMascara == anteriorSemMascara) {
+          continue;
+        }
+      } 
+      else if (novo == anterior) {
+        continue;
+      }
+      if (novo.isEmpty && chave != 'numero') {
+        throw FormatException('O campo ${campo.value} não pode ficar vazio.');
+      }
+
+      alteracoes[chave] = chave == 'numero' && novo.isEmpty ? null : novo;
+    }
+
+    final precoTexto = _campos['preco_hora']!.text.trim().replaceAll(',', '.');
+    final preco = double.tryParse(precoTexto);
+    final precoAnterior = double.tryParse(original['preco_hora'].toString());
+
+    if (preco == null || !preco.isFinite || preco <= 0) {
+      throw const FormatException(
+        'Informe um preço por hora válido e maior que zero.',
+      );
+    }
+
+    if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(precoTexto)) {
+      throw const FormatException(
+        'O preço deve ter no máximo duas casas decimais.',
+      );
+    }
+
+    if (preco != precoAnterior) {
+      alteracoes['preco_hora'] = preco;
+    }
+
+    final capacidade = int.tryParse(
+      _campos['limite_jogadores']!.text.trim(),
+    );
+
+    final capacidadeAnterior = int.tryParse(
+      original['limite_jogadores'].toString(),
+    );
+
+    if (capacidade == null || capacidade <= 0) {
+      throw const FormatException(
+        'A capacidade deve ser um número inteiro maior que zero.',
+      );
+    }
+
+    if (capacidade != capacidadeAnterior) {
+      alteracoes['limite_jogadores'] = capacidade;
+    }
+
+    if (_tipoPiso != original['tipo_piso']) {
+      if (_tipoPiso == null) {
+        throw const FormatException(
+          'Selecione o tipo de piso.',
+        );
+      }
+
+      alteracoes['tipo_piso'] = _tipoPiso;
+    }
+
+    final coberturaAnterior = original['coberta'] == true || original['coberta'] == 1;
+
+    if (_coberta != coberturaAnterior) {
+      alteracoes['coberta'] = _coberta;
+    }
+
+    final situacaoAnterior = original['ativa'] == true || original['ativa'] == 1;
+
+    if (_ativa != situacaoAnterior) {
+      alteracoes['ativa'] = _ativa;
+    }
+    return alteracoes;
+  }
+
+  Future<void> _salvarAlteracoes() async {
+    if (_salvando) return;
+
+    try {
+      final alteracoes = _obterAlteracoes();
+      if (alteracoes.isEmpty) {
+        setState(() {
+          _erroSalvar = 'Nenhuma alteração foi realizada.';
+        });
+        return;
+      }
+
+      setState(() {
+        _salvando = true;
+        _erroSalvar = null;
+      });
+
+      final quadraId = (widget.quadra['id'] as num).toInt();
+      await _servico.atualizarQuadra(quadraId, alteracoes);
+
+      if (!mounted) return;
+
+      Navigator.of(context).pop(true);
+    } 
+    catch (erro) {
+      if (!mounted) return;
+      setState(() {
+        _erroSalvar = erro
+            .toString()
+            .replaceFirst('Exception: ', '')
+            .replaceFirst('FormatException: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _salvando = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final alturaTela = MediaQuery.sizeOf(context).height;
@@ -435,8 +585,6 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
               height: 1,
               color: AppTheme.bordaPreta,
             ),
-
-            // Rodapé fixo
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 28, 14, 28, 18,
@@ -444,20 +592,33 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 12),
+                  if (_erroSalvar != null) ...[
+                    Text(
+                      _erroSalvar!,
+                      style: GoogleFonts.barlow(
+                        fontSize: 13,
+                        color: Colors.redAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       TextButton(
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: _salvando ? null : () => Navigator.pop(context, false),
                         child: const Text('CANCELAR'),
                       ),
-
                       const SizedBox(width: 12),
                       ElevatedButton(
-                        onPressed: null,
-                        child: const Text('SALVAR ALTERAÇÕES'),
-                      ),
+                        onPressed: _salvando ? null : _salvarAlteracoes,
+                        child: _salvando ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ) : const Text('SALVAR ALTERAÇÕES')),
                     ],
                   ),
                 ],
