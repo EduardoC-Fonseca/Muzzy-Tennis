@@ -1,10 +1,100 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:muzzi_tennis/models/tipo_superficie.dart';
 import 'package:muzzi_tennis/services/auth_service.dart';
 
 class QuadraService {
+  Future<Map<String, dynamic>> enviarFotosQuadra(
+    int quadraId,
+    List<({String nome, Uint8List bytes})> arquivos,
+  ) async {
+    if (arquivos.isEmpty) {
+      throw ArgumentError('Selecione pelo menos uma fotografia.');
+    }
+    final tokenCsrf = await AuthService().obterTokenCsrf();
+    final url = Uri.base.resolve('/api/quadras/$quadraId/fotos');
+    final requisicao = http.MultipartRequest('POST', url);
+    requisicao.headers['X-CSRF-Token'] = tokenCsrf;
+
+    for (final arquivo in arquivos) {
+      if (arquivo.bytes.isEmpty) {
+        throw ArgumentError('O arquivo ${arquivo.nome} está vazio.');
+      }
+
+      requisicao.files.add(
+        http.MultipartFile.fromBytes(
+          'fotos',
+          arquivo.bytes,
+          filename: arquivo.nome,
+        ),
+      );
+    }
+
+    final respostaStream = await requisicao.send().timeout(
+      const Duration(seconds: 30),
+    );
+
+    final resposta = await http.Response.fromStream(respostaStream);
+
+    if (resposta.statusCode == 401) {
+      throw Exception('Sua sessão expirou. Faça login novamente.');
+    }
+
+    if (resposta.statusCode == 403) {
+      throw Exception(
+        'Você não tem permissão para adicionar fotografias nesta quadra.',
+      );
+    }
+
+    if (resposta.statusCode == 404) {
+      throw Exception('Quadra não encontrada.');
+    }
+
+    final corpo = utf8.decode(resposta.bodyBytes);
+    final dados = jsonDecode(corpo);
+
+    if (resposta.statusCode == 422) {
+      if (dados is Map<String, dynamic>) {
+        final rejeitadas = dados['rejeitadas'];
+
+        if (rejeitadas is List && rejeitadas.isNotEmpty) {
+          final motivos = rejeitadas
+              .whereType<Map>()
+              .map((item) {
+                final nome = item['nome_arquivo'] ?? 'Arquivo';
+                final motivo = item['motivo'] ?? 'Fotografia rejeitada.';
+                return '$nome: $motivo';
+              })
+              .join('\n');
+
+          if (motivos.isNotEmpty) {
+            throw Exception(motivos);
+          }
+        }
+      }
+
+      throw Exception('Nenhuma fotografia foi aceita pelo servidor.');
+    }
+
+    if (resposta.statusCode != 201) {
+      throw Exception(
+        'Erro ao enviar fotografias '
+        '(HTTP ${resposta.statusCode}).',
+      );
+    }
+
+    if (dados is! Map<String, dynamic> ||
+        dados['fotos'] is! List ||
+        dados['rejeitadas'] is! List) {
+      throw const FormatException(
+        'Resposta inválida após o envio das fotografias.',
+      );
+    }
+    return dados;
+  }
+
   Future<List<Map<String, dynamic>>> buscarQuadras({
     String cidade = '',
     TipoSuperficie? superficie,

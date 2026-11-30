@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
@@ -5,21 +8,20 @@ import 'package:muzzi_tennis/services/quadras_service.dart';
 
 class EditarQuadraDialog extends StatefulWidget {
   final Map<String, dynamic> quadra;
-
-  const EditarQuadraDialog({
-    super.key,
-    required this.quadra,
-  });
+  const EditarQuadraDialog({super.key, required this.quadra});
 
   @override
-  State<EditarQuadraDialog> createState() =>
-      _EditarQuadraDialogState();
+  State<EditarQuadraDialog> createState() => _EditarQuadraDialogState();
 }
 
 class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
   late final Map<String, TextEditingController> _campos;
   final QuadraService _servico = QuadraService();
-
+  late List<Map<String, dynamic>> _fotos;
+  bool _enviandoFotos = false;
+  bool _fotosAlteradas = false;
+  String? _mensagemFotos;
+  String? _erroFotos;
   String? _tipoPiso;
   bool _coberta = false;
   bool _ativa = false;
@@ -29,7 +31,10 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
   @override
   void initState() {
     super.initState();
-
+    final fotosRecebidas = widget.quadra['fotos'];
+    _fotos = fotosRecebidas is List
+        ? fotosRecebidas.whereType<Map<String, dynamic>>().toList()
+        : <Map<String, dynamic>>[];
     final quadra = widget.quadra;
 
     _campos = {
@@ -45,22 +50,14 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
         'estado',
         'cep',
       ])
-        chave: TextEditingController(
-          text: quadra[chave]?.toString() ?? '',
-        ),
+        chave: TextEditingController(text: quadra[chave]?.toString() ?? ''),
     };
 
     final piso = quadra['tipo_piso']?.toString();
-
-    _tipoPiso = [
-      'saibro',
-      'rapida',
-      'grama',
-      'sintetico',
-    ].contains(piso) ? piso : null;
-
+    _tipoPiso = ['saibro', 'rapida', 'grama', 'sintetico'].contains(piso)
+        ? piso
+        : null;
     _coberta = quadra['coberta'] == true || quadra['coberta'] == 1;
-
     _ativa = quadra['ativa'] == true || quadra['ativa'] == 1;
   }
 
@@ -77,11 +74,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
       padding: const EdgeInsets.only(bottom: 18),
       child: Row(
         children: [
-          Icon(
-            icone,
-            color: AppTheme.verdeMuzziTennis,
-            size: 20,
-          ),
+          Icon(icone, color: AppTheme.verdeMuzziTennis, size: 20),
           const SizedBox(width: 10),
           Text(
             titulo,
@@ -100,28 +93,18 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
   InputDecoration _decoracao(String dica) {
     return InputDecoration(
       hintText: dica,
-      hintStyle: GoogleFonts.barlow(
-        color: AppTheme.textoCinza,
-      ),
+      hintStyle: GoogleFonts.barlow(color: AppTheme.textoCinza),
       filled: true,
       fillColor: AppTheme.fundoPreto,
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 16,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: BorderSide(
-          color: AppTheme.bordaPreta,
-        ),
+        borderSide: BorderSide(color: AppTheme.bordaPreta),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: BorderSide(
-          color: AppTheme.verdeMuzziTennis,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: AppTheme.verdeMuzziTennis, width: 1.5),
       ),
     );
   }
@@ -141,7 +124,9 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
     );
   }
 
-  Widget _campo(String titulo, String chave, {
+  Widget _campo(
+    String titulo,
+    String chave, {
     int linhas = 1,
     TextInputType? teclado,
   }) {
@@ -153,10 +138,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
           controller: _campos[chave],
           maxLines: linhas,
           keyboardType: teclado,
-          style: GoogleFonts.barlow(
-            fontSize: 15,
-            color: AppTheme.textoBranco,
-          ),
+          style: GoogleFonts.barlow(fontSize: 15, color: AppTheme.textoBranco),
           decoration: _decoracao('Digite o $titulo'),
         ),
       ],
@@ -169,11 +151,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
         if (constraints.maxWidth < 620) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              primeiro,
-              const SizedBox(height: 18),
-              segundo,
-            ],
+            children: [primeiro, const SizedBox(height: 18), segundo],
           );
         }
 
@@ -198,28 +176,13 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
           initialValue: _tipoPiso,
           isExpanded: true,
           dropdownColor: AppTheme.superficiePreta,
-          style: GoogleFonts.barlow(
-            fontSize: 15,
-            color: AppTheme.textoBranco,
-          ),
+          style: GoogleFonts.barlow(fontSize: 15, color: AppTheme.textoBranco),
           decoration: _decoracao('Selecione a superfície'),
           items: const [
-            DropdownMenuItem(
-              value: 'saibro',
-              child: Text('Saibro'),
-            ),
-            DropdownMenuItem(
-              value: 'rapida',
-              child: Text('Rápida'),
-            ),
-            DropdownMenuItem(
-              value: 'grama',
-              child: Text('Grama'),
-            ),
-            DropdownMenuItem(
-              value: 'sintetico',
-              child: Text('Sintético'),
-            ),
+            DropdownMenuItem(value: 'saibro', child: Text('Saibro')),
+            DropdownMenuItem(value: 'rapida', child: Text('Rápida')),
+            DropdownMenuItem(value: 'grama', child: Text('Grama')),
+            DropdownMenuItem(value: 'sintetico', child: Text('Sintético')),
           ],
           onChanged: (valor) {
             setState(() => _tipoPiso = valor);
@@ -229,18 +192,18 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
     );
   }
 
-  Widget _alternador(String titulo, String descricao, bool valor, ValueChanged<bool> alterar) {
+  Widget _alternador(
+    String titulo,
+    String descricao,
+    bool valor,
+    ValueChanged<bool> alterar,
+  ) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 10,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: AppTheme.fundoPreto,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: AppTheme.bordaPreta,
-        ),
+        border: Border.all(color: AppTheme.bordaPreta),
       ),
       child: Row(
         children: [
@@ -277,7 +240,6 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
     );
   }
 
-
   Map<String, dynamic> _obterAlteracoes() {
     final original = widget.quadra;
     final alteracoes = <String, dynamic>{};
@@ -309,8 +271,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
         if (novoSemMascara == anteriorSemMascara) {
           continue;
         }
-      } 
-      else if (novo == anterior) {
+      } else if (novo == anterior) {
         continue;
       }
       if (novo.isEmpty && chave != 'numero') {
@@ -340,9 +301,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
       alteracoes['preco_hora'] = preco;
     }
 
-    final capacidade = int.tryParse(
-      _campos['limite_jogadores']!.text.trim(),
-    );
+    final capacidade = int.tryParse(_campos['limite_jogadores']!.text.trim());
 
     final capacidadeAnterior = int.tryParse(
       original['limite_jogadores'].toString(),
@@ -360,22 +319,18 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
 
     if (_tipoPiso != original['tipo_piso']) {
       if (_tipoPiso == null) {
-        throw const FormatException(
-          'Selecione o tipo de piso.',
-        );
+        throw const FormatException('Selecione o tipo de piso.');
       }
-
       alteracoes['tipo_piso'] = _tipoPiso;
     }
 
-    final coberturaAnterior = original['coberta'] == true || original['coberta'] == 1;
-
+    final coberturaAnterior =
+        original['coberta'] == true || original['coberta'] == 1;
     if (_coberta != coberturaAnterior) {
       alteracoes['coberta'] = _coberta;
     }
-
-    final situacaoAnterior = original['ativa'] == true || original['ativa'] == 1;
-
+    final situacaoAnterior =
+        original['ativa'] == true || original['ativa'] == 1;
     if (_ativa != situacaoAnterior) {
       alteracoes['ativa'] = _ativa;
     }
@@ -405,8 +360,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
       if (!mounted) return;
 
       Navigator.of(context).pop(true);
-    } 
-    catch (erro) {
+    } catch (erro) {
       if (!mounted) return;
       setState(() {
         _erroSalvar = erro
@@ -423,20 +377,261 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
     }
   }
 
+  Widget _secaoFotografias() {
+    final fotos = List<Map<String, dynamic>>.from(_fotos);
+    fotos.sort((a, b) {
+      final ordemA = (a['ordem'] as num?)?.toInt() ?? 0;
+      final ordemB = (b['ordem'] as num?)?.toInt() ?? 0;
+      return ordemA.compareTo(ordemB);
+    });
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _tituloSecao('FOTOGRAFIAS DA QUADRA', Icons.photo_library_outlined),
+
+        Text(
+          '${fotos.length} fotografia(s) cadastrada(s)',
+          style: GoogleFonts.barlow(fontSize: 14, color: AppTheme.textoCinza),
+        ),
+
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: _enviandoFotos || _salvando || fotos.length >= 10 ? null : _selecionarEEnviarFotos,
+          icon: _enviandoFotos
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.add_photo_alternate_outlined),
+          label: Text(
+            _enviandoFotos ? 'ENVIANDO FOTOGRAFIAS...' : 'ADICIONAR FOTOGRAFIAS',
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppTheme.verdeMuzziTennis,
+            side: BorderSide(color: AppTheme.verdeMuzziTennis),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          ),
+        ),
+        if (_mensagemFotos != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _mensagemFotos!,
+            style: GoogleFonts.barlow(color: AppTheme.verdeMuzziTennis),
+          ),
+        ],
+        if (_erroFotos != null) ...[
+          const SizedBox(height: 12),
+          Text(_erroFotos!, style: GoogleFonts.barlow(color: Colors.redAccent)),
+        ],
+
+        const SizedBox(height: 20),
+
+        if (fotos.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            decoration: BoxDecoration(
+              color: AppTheme.fundoPreto,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppTheme.bordaPreta),
+            ),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.add_photo_alternate_outlined,
+                  size: 44,
+                  color: AppTheme.textoCinza,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'NENHUMA FOTOGRAFIA CADASTRADA',
+                  style: GoogleFonts.barlowCondensed(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textoBranco,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: fotos.map((foto) {
+              final caminho = foto['url']?.toString() ?? '';
+              final url = Uri.base.resolve(caminho).toString();
+              final principal = foto['principal'] == true;
+
+              return Container(
+                width: 190,
+                decoration: BoxDecoration(
+                  color: AppTheme.fundoPreto,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: principal ? AppTheme.verdeMuzziTennis : AppTheme.bordaPreta,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(9),
+                      ),
+                      child: Image.network(
+                        url,
+                        width: 190,
+                        height: 135,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            height: 135,
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: AppTheme.textoCinza,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            principal ? Icons.star_rounded : Icons.image_outlined,
+                            color: principal ? AppTheme.verdeMuzziTennis : AppTheme.textoCinza,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              principal ? 'FOTO PRINCIPAL' : 'FOTOGRAFIA',
+                              style: GoogleFonts.barlowCondensed(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textoBranco,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _selecionarEEnviarFotos() async {
+    if (_enviandoFotos || _salvando) return;
+
+    try {
+      final selecionados = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
+      );
+
+      if (selecionados.isEmpty || !mounted) {
+        return;
+      }
+
+      if (_fotos.length + selecionados.length > 10) {
+        throw const FormatException('O limite é de 10 fotografias por quadra.');
+      }
+
+      final arquivos = <({String nome, Uint8List bytes})>[];
+      for (final arquivo in selecionados) {
+        final bytes = await arquivo.readAsBytes();
+
+        if (bytes.isEmpty) {
+          throw FormatException(
+            'Não foi possível ler o arquivo ${arquivo.name}.',
+          );
+        }
+
+        if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+          throw FormatException('O arquivo ${arquivo.name} ultrapassa 5 MB.');
+        }
+
+        arquivos.add((nome: arquivo.name, bytes: bytes));
+      }
+
+      setState(() {
+        _enviandoFotos = true;
+        _mensagemFotos = null;
+        _erroFotos = null;
+      });
+
+      final quadraId = (widget.quadra['id'] as num).toInt();
+      final resposta = await _servico.enviarFotosQuadra(quadraId, arquivos);
+      final aceitas = resposta['fotos'] as List;
+      final rejeitadas = resposta['rejeitadas'] as List;
+
+      if (aceitas.isNotEmpty) {
+        _fotosAlteradas = true;
+        final detalhes = await _servico.obterDetalhesQuadra(quadraId);
+
+        if (!mounted) return;
+
+        final novasFotos = detalhes['fotos'];
+
+        setState(() {
+          _fotos = novasFotos is List ? novasFotos.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
+        });
+      }
+
+      if (!mounted) return;
+
+      final motivos = rejeitadas
+          .whereType<Map>()
+          .map((item) {
+            final nome = item['nome_arquivo'] ?? item['nome'] ?? 'Arquivo';
+            final motivo = item['motivo'] ?? 'Fotografia rejeitada.';
+            return '$nome: $motivo';
+          })
+          .join('\n');
+
+      setState(() {
+        _mensagemFotos = '${aceitas.length} fotografia(s) adicionada(s).';
+        if (motivos.isNotEmpty) {
+          _erroFotos = motivos;
+        }
+      });
+    } catch (erro) {
+      if (!mounted) return;
+      setState(() {
+        _erroFotos = erro
+            .toString()
+            .replaceFirst('Exception: ', '')
+            .replaceFirst('FormatException: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _enviandoFotos = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final alturaTela = MediaQuery.sizeOf(context).height;
     return Dialog(
       backgroundColor: AppTheme.superficiePreta,
-      insetPadding: const EdgeInsets.symmetric(
-        horizontal: 20,
-        vertical: 20,
-      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: AppTheme.bordaPreta,
-        ),
+        side: BorderSide(color: AppTheme.bordaPreta),
       ),
       child: SizedBox(
         width: 940,
@@ -444,15 +639,12 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                28, 22, 18, 20,
-              ),
+              padding: const EdgeInsets.fromLTRB(28, 22, 18, 20),
               child: Row(
                 children: [
                   Expanded(
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'GERENCIAR QUADRA',
@@ -476,7 +668,9 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
                   ),
                   IconButton(
                     tooltip: 'Fechar',
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: _salvando || _enviandoFotos
+                        ? null
+                        : () => Navigator.pop(context, _fotosAlteradas),
                     icon: Icon(
                       Icons.close_rounded,
                       color: AppTheme.textoBranco,
@@ -486,10 +680,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
               ),
             ),
 
-            Divider(
-              height: 1,
-              color: AppTheme.bordaPreta,
-            ),
+            Divider(height: 1, color: AppTheme.bordaPreta),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(28),
@@ -504,11 +695,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
                     _campo('Nome da quadra', 'nome'),
 
                     const SizedBox(height: 18),
-                    _campo(
-                      'Descrição',
-                      'descricao',
-                      linhas: 3,
-                    ),
+                    _campo('Descrição', 'descricao', linhas: 3),
 
                     const SizedBox(height: 18),
                     _linha(
@@ -516,8 +703,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
                       _campo(
                         'Preço por hora (R\$)',
                         'preco_hora',
-                        teclado:
-                            const TextInputType.numberWithOptions(
+                        teclado: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
                       ),
@@ -574,21 +760,21 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
                       _campo('Estado (UF)', 'estado'),
                       _campo('CEP', 'cep'),
                     ),
+                    const SizedBox(height: 30),
 
+                    Divider(color: AppTheme.bordaPreta),
+                    const SizedBox(height: 24),
+
+                    _secaoFotografias(),
                     const SizedBox(height: 12),
                   ],
                 ),
               ),
             ),
 
-            Divider(
-              height: 1,
-              color: AppTheme.bordaPreta,
-            ),
+            Divider(height: 1, color: AppTheme.bordaPreta),
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                28, 14, 28, 18,
-              ),
+              padding: const EdgeInsets.fromLTRB(28, 14, 28, 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -606,19 +792,22 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       TextButton(
-                        onPressed: _salvando ? null : () => Navigator.pop(context, false),
+                        onPressed: _salvando || _enviandoFotos ? null : () => Navigator.pop(context, _fotosAlteradas),
                         child: const Text('CANCELAR'),
                       ),
                       const SizedBox(width: 12),
                       ElevatedButton(
-                        onPressed: _salvando ? null : _salvarAlteracoes,
-                        child: _salvando ? const SizedBox(
+                        onPressed: _salvando || _enviandoFotos ? null : _salvarAlteracoes,
+                        child: _salvando
+                            ? const SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                 ),
-                              ) : const Text('SALVAR ALTERAÇÕES')),
+                              )
+                            : const Text('SALVAR ALTERAÇÕES'),
+                      ),
                     ],
                   ),
                 ],
