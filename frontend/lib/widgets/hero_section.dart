@@ -1,4 +1,3 @@
-
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
@@ -28,9 +27,7 @@ class HeroSection extends StatelessWidget {
               const TextSpan(text: 'JOGUE ONDE\n'),
               TextSpan(
                 text: 'QUISER,\n',
-                style: TextStyle(
-                  color: AppTheme.verdeMuzziTennis,
-                ),
+                style: TextStyle(color: AppTheme.verdeMuzziTennis),
               ),
               const TextSpan(text: 'QUANDO QUISER.'),
             ],
@@ -112,10 +109,7 @@ class HeroSection extends StatelessWidget {
         if (!desktop) {
           return Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 48,
-              vertical: 50,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 50),
             child: _conteudoPrincipal(
               tamanhoTitulo: constraints.maxWidth < 600 ? 52 : 80,
             ),
@@ -139,10 +133,8 @@ class HeroSection extends StatelessWidget {
                 top: 50,
                 left: 48,
                 child: SizedBox(
-                  width: 720,
-                  child: _conteudoPrincipal(
-                    tamanhoTitulo: 80,
-                  ),
+                  width: 960,
+                  child: _conteudoPrincipal(tamanhoTitulo: 80),
                 ),
               ),
             ],
