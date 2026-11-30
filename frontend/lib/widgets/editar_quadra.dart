@@ -20,6 +20,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
   late List<Map<String, dynamic>> _fotos;
   bool _enviandoFotos = false;
   bool _fotosAlteradas = false;
+  int? _excluindoFotoId;
   String? _mensagemFotos;
   String? _erroFotos;
   String? _tipoPiso;
@@ -338,7 +339,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
   }
 
   Future<void> _salvarAlteracoes() async {
-    if (_salvando) return;
+    if (_salvando || _enviandoFotos || _excluindoFotoId != null) return;
 
     try {
       final alteracoes = _obterAlteracoes();
@@ -377,6 +378,108 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
     }
   }
 
+  Future<void> _confirmarEExcluirFoto(Map<String, dynamic> foto) async {
+    if (_salvando || _enviandoFotos || _excluindoFotoId != null) return;
+
+    final idRecebido = foto['id'];
+    if (idRecebido is! num) {
+      setState(() {
+        _erroFotos = 'Não foi possível identificar a fotografia.';
+      });
+      return;
+    }
+
+    final fotoId = idRecebido.toInt();
+
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppTheme.superficiePreta,
+        title: Text(
+          'EXCLUIR FOTOGRAFIA?',
+          style: GoogleFonts.barlowCondensed(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.textoBranco,
+          ),
+        ),
+        content: Text(
+          'Esta fotografia será excluída permanentemente. '
+          'Se for a principal, outra fotografia poderá assumir a capa. '
+          'Deseja continuar?',
+          style: GoogleFonts.barlow(color: AppTheme.textoCinza),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('CANCELAR'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(
+              'EXCLUIR',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || confirmar != true) return;
+
+    setState(() {
+      _excluindoFotoId = fotoId;
+      _erroFotos = null;
+      _mensagemFotos = null;
+    });
+
+    try {
+      final quadraId = (widget.quadra['id'] as num).toInt();
+      await _servico.excluirFotoQuadra(quadraId, fotoId);
+
+      if (!mounted) return;
+
+      setState(() {
+        _fotos.removeWhere((item) => item['id'] == fotoId);
+        _fotosAlteradas = true;
+        _mensagemFotos = 'Fotografia excluída com sucesso.';
+      });
+
+      try {
+        final detalhes = await _servico.obterDetalhesQuadra(quadraId);
+        if (!mounted) return;
+
+        final fotosAtualizadas = detalhes['fotos'];
+        setState(() {
+          _fotos = fotosAtualizadas is List ? fotosAtualizadas.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
+        });
+      } 
+      catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _erroFotos = 'A fotografia foi excluída, mas não foi possível '
+              'recarregar a galeria. Feche e abra o gerenciamento novamente.';
+        });
+      }
+    } 
+    catch (erro) {
+      if (!mounted) return;
+      setState(() {
+        _erroFotos = erro
+            .toString()
+            .replaceFirst('Exception: ', '')
+            .replaceFirst('FormatException: ', '');
+      });
+    } 
+    finally {
+      if (mounted) {
+        setState(() {
+          _excluindoFotoId = null;
+        });
+      }
+    }
+  }
+
   Widget _secaoFotografias() {
     final fotos = List<Map<String, dynamic>>.from(_fotos);
     fotos.sort((a, b) {
@@ -397,7 +500,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
 
         const SizedBox(height: 16),
         OutlinedButton.icon(
-          onPressed: _enviandoFotos || _salvando || fotos.length >= 10 ? null : _selecionarEEnviarFotos,
+          onPressed: _enviandoFotos || _salvando || _excluindoFotoId != null || fotos.length >= 10 ? null : _selecionarEEnviarFotos,
           icon: _enviandoFotos
               ? const SizedBox(
                   width: 18,
@@ -517,6 +620,33 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
                                 fontWeight: FontWeight.w700,
                                 color: AppTheme.textoBranco,
                               ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          if (_excluindoFotoId == foto['id'])
+                            const SizedBox(
+                              width: 32,
+                              height: 32,
+                              child: Padding(
+                                padding: EdgeInsets.all(6),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          else
+                            IconButton(
+                              tooltip: 'Excluir fotografia',
+                              onPressed: _salvando || _enviandoFotos || _excluindoFotoId != null ? null : () => _confirmarEExcluirFoto(foto),
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                color: AppTheme.vermelhoErro,
+                              ),
+                              iconSize: 20,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 32,
                             ),
                           ),
                         ],
@@ -668,9 +798,7 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
                   ),
                   IconButton(
                     tooltip: 'Fechar',
-                    onPressed: _salvando || _enviandoFotos
-                        ? null
-                        : () => Navigator.pop(context, _fotosAlteradas),
+                    onPressed: _salvando || _enviandoFotos || _excluindoFotoId != null ? null : () => Navigator.pop(context, _fotosAlteradas),
                     icon: Icon(
                       Icons.close_rounded,
                       color: AppTheme.textoBranco,
@@ -792,12 +920,12 @@ class _EditarQuadraDialogState extends State<EditarQuadraDialog> {
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       TextButton(
-                        onPressed: _salvando || _enviandoFotos ? null : () => Navigator.pop(context, _fotosAlteradas),
+                        onPressed: _salvando || _enviandoFotos || _excluindoFotoId != null ? null : () => Navigator.pop(context, _fotosAlteradas),
                         child: const Text('CANCELAR'),
                       ),
                       const SizedBox(width: 12),
                       ElevatedButton(
-                        onPressed: _salvando || _enviandoFotos ? null : _salvarAlteracoes,
+                        onPressed: _salvando || _enviandoFotos || _excluindoFotoId != null ? null : _salvarAlteracoes,
                         child: _salvando
                             ? const SizedBox(
                                 width: 18,

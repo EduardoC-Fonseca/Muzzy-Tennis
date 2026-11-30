@@ -273,4 +273,34 @@ class QuadraService {
     }
     return dados;
   }
+
+  Future<void> excluirFotoQuadra(int quadraId, int fotoId) async {
+    final tokenCsrf = await AuthService().obterTokenCsrf();
+    final url = Uri.base.resolve('/api/quadras/$quadraId/fotos/$fotoId');
+    final resposta = await http.delete(
+      url,
+      headers: {
+        'X-CSRF-Token': tokenCsrf,
+      },
+    ).timeout(
+      const Duration(seconds: 15),
+    );
+
+    if (resposta.statusCode == 204) {
+      return;
+    }
+    if (resposta.statusCode == 401) {
+      throw Exception('Sua sessão expirou. Faça login novamente.');
+    }
+    if (resposta.statusCode == 403) {
+      throw Exception('Você não tem permissão para excluir esta fotografia.');
+    }
+    if (resposta.statusCode == 404) {
+      throw Exception('Fotografia não encontrada.');
+    }
+    throw Exception(
+      'Erro ao excluir fotografia '
+      '(HTTP ${resposta.statusCode}).',
+    );
+  }
 }
