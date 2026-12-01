@@ -1,4 +1,6 @@
-"""Expira, uma vez, as reservas cujo prazo de pagamento terminou (tarefa 53, CT03).
+"""Roda, uma vez, a rotina periódica: expira as reservas cujo prazo de pagamento terminou
+(tarefa 53, CT03), conclui as reservas cujo horário terminou (tarefa 24) e reenvia os estornos
+pendentes (tarefa 54).
 
 A API já faz isso sozinha a cada ``EXPIRACAO_INTERVALO_SEGUNDOS``; este script serve para rodar
 a rotina sob demanda ou por um agendador externo (cron).

@@ -9,6 +9,11 @@ ninguém mais o reserve enquanto o cliente paga. O prazo para pagar fica em ``ex
 expira as reservas vencidas é a rotina ``expirar_reservas_vencidas`` (tarefa 53), executada
 periodicamente pela API (``app.core.agendador``) ou pelo script ``app.scripts.expirar_reservas``.
 
+Conclusão (tarefa 24): a reserva confirmada vira ``concluida`` quando o horário termina. Quem
+faz isso é a mesma rotina periódica (``concluir_reservas_encerradas``); a consulta e a avaliação
+também concluem na hora a reserva que ela ainda não alcançou. Só a reserva concluída pode ser
+avaliada (CT19, CT20).
+
 Consulta (tarefas 18 e 49): o cliente consulta a reserva pelo código; o dono lista as reservas
 das suas quadras.
 """
@@ -308,6 +313,80 @@ def pagar_reserva(db: Session, codigo: str, dados: PagamentoCriar) -> tuple[Paga
     return pagamento, reserva
 
 
+# --- Conclusão (tarefa 24) -------------------------------------------------------------------
+
+
+def fim_do_horario(horario: HorarioQuadra) -> datetime:
+    """Data e hora locais em que o horário termina."""
+    fim = datetime.combine(horario.data, horario.hora_fim)
+    if horario.hora_fim <= horario.hora_inicio:  # termina à meia-noite (ou depois dela)
+        fim += timedelta(days=1)
+    return fim
+
+
+def horario_encerrado(reserva: Reserva) -> bool:
+    """Se a reserva está confirmada e o horário dela já terminou."""
+    return (
+        reserva.status == StatusReserva.CONFIRMADA
+        and fim_do_horario(reserva.horario) <= agora_local()
+    )
+
+
+def concluir_reserva(reserva: Reserva) -> None:
+    """Marca a reserva confirmada como concluída: o cliente usou a quadra. Não faz commit."""
+    reserva.status = StatusReserva.CONCLUIDA
+    reserva.concluida_em = utcnow()
+
+
+def concluir_reservas_encerradas(db: Session, *, limite: int = 500) -> list[Reserva]:
+    """Conclui as reservas confirmadas cujo horário já terminou e devolve as concluídas (para o
+    pedido de avaliação por e-mail). Como na expiração, ``SKIP LOCKED`` deixa de lado as
+    reservas em uso por outra requisição, que ficam para a próxima execução."""
+    agora = agora_local()
+    reservas = db.scalars(
+        select(Reserva)
+        .join(Reserva.horario)
+        .where(
+            Reserva.status == StatusReserva.CONFIRMADA,
+            or_(
+                HorarioQuadra.data < agora.date(),
+                and_(HorarioQuadra.data == agora.date(), HorarioQuadra.hora_fim <= agora.time()),
+            ),
+        )
+        .order_by(HorarioQuadra.data, HorarioQuadra.hora_fim)
+        .limit(limite)
+        .with_for_update(skip_locked=True, of=Reserva)
+    ).all()
+    # Confere de novo em Python: um horário que termina à meia-noite passa no filtro acima.
+    concluidas = [r for r in reservas if fim_do_horario(r.horario) <= agora]
+    for reserva in concluidas:
+        concluir_reserva(reserva)
+    db.commit()
+    return concluidas
+
+
+def atualizar_situacao(reserva: Reserva) -> bool:
+    """Põe a reserva na situação real, sem esperar a rotina periódica: expira a que passou do
+    prazo de pagamento e conclui a confirmada cujo horário terminou. Devolve se a reserva foi
+    concluída agora. Não faz commit."""
+    if prazo_de_pagamento_vencido(reserva):
+        expirar_reserva(reserva)
+    elif horario_encerrado(reserva):
+        concluir_reserva(reserva)
+        return True
+    return False
+
+
+def deve_pedir_avaliacao(reserva: Reserva) -> bool:
+    """O pedido de avaliação vai para o cliente da reserva recém-concluída, se ele estiver
+    ativo (um cliente desativado não pode avaliar) e ainda não tiver avaliado."""
+    return (
+        reserva.status == StatusReserva.CONCLUIDA
+        and reserva.cliente.ativo
+        and reserva.avaliacao is None
+    )
+
+
 # --- Cancelamento pelo cliente (tarefa 16) ---------------------------------------------------
 
 
@@ -487,17 +566,18 @@ def cancelar_reservas_do_usuario_desativado(
 # --- Consulta (tarefas 18 e 49) --------------------------------------------------------------
 
 
-def consultar_reserva(db: Session, codigo: str) -> Reserva:
-    """A reserva pelo código recebido por e-mail, com pagamentos e cancelamento.
+def consultar_reserva(db: Session, codigo: str) -> tuple[Reserva, bool]:
+    """A reserva pelo código recebido por e-mail, com pagamentos e cancelamento, e se ela foi
+    concluída nesta consulta (para a rota enviar o pedido de avaliação).
 
-    Se o prazo de pagamento já venceu e a rotina de expiração ainda não passou, a reserva é
-    expirada aqui, para o cliente ver a situação real.
+    Se o prazo de pagamento já venceu, ou o horário da reserva confirmada já terminou, e a rotina
+    periódica ainda não passou, a reserva é expirada ou concluída aqui, para o cliente ver a
+    situação real.
     """
     reserva = obter_reserva_por_codigo(db, codigo, travar=True)
-    if prazo_de_pagamento_vencido(reserva):
-        expirar_reserva(reserva)
+    concluida_agora = atualizar_situacao(reserva)
     db.commit()
-    return reserva
+    return reserva, concluida_agora
 
 
 def limite_para_cancelar(reserva: Reserva) -> datetime | None:

@@ -2,6 +2,8 @@
 
 - ao cliente, quando a reserva é criada e quando o pagamento é confirmado, com o código da
   reserva e o link da tela de cancelamento (tarefa 69);
+- ao cliente, quando a reserva é concluída (o horário terminou), pedindo a avaliação da quadra,
+  com o link da tela de avaliação (tarefa 24);
 - ao dono da quadra, quando uma reserva é cancelada (tarefa 16, CT14);
 - ao cliente, quando a reserva é cancelada pela administração ao desativar uma conta
   (tarefa 21), com o motivo e o valor devolvido.
@@ -21,6 +23,7 @@ from urllib.parse import urlencode
 from app.core.config import settings
 from app.core.tempo import utc_para_local
 from app.models import Reserva
+from app.models.avaliacao import COMENTARIO_MAX, NOTA_MAX, NOTA_MIN
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +79,13 @@ def link_de_cancelamento(codigo: str) -> str:
     chama ``POST /reservas/{codigo}/cancelamento``."""
     base = settings.frontend_url.rstrip("/")
     return f"{base}{settings.frontend_rota_cancelamento}?{urlencode({'codigo': codigo})}"
+
+
+def link_de_avaliacao(codigo: str) -> str:
+    """Link da tela de avaliação do front-end, com o código da reserva já preenchido. A tela
+    chama ``POST /reservas/{codigo}/avaliacao``."""
+    base = settings.frontend_url.rstrip("/")
+    return f"{base}{settings.frontend_rota_avaliacao}?{urlencode({'codigo': codigo})}"
 
 
 def _dados_da_reserva(reserva: Reserva) -> list[str]:
@@ -156,6 +166,35 @@ def confirmacao_do_pagamento_ao_cliente(reserva: Reserva) -> MensagemEmail:
     return MensagemEmail(
         para=reserva.cliente.email,
         assunto=f"Reserva {reserva.codigo} confirmada: {reserva.quadra.nome}, {_quando(reserva)}",
+        corpo="\n".join(linhas),
+    )
+
+
+def pedido_de_avaliacao_ao_cliente(reserva: Reserva) -> MensagemEmail:
+    """E-mail enviado ao cliente quando a reserva é concluída (o horário terminou), pedindo a
+    avaliação da quadra (tarefa 24)."""
+    quadra = reserva.quadra
+    linhas = [
+        f"Olá, {reserva.cliente.nome}.",
+        "",
+        f"Esperamos que o jogo na quadra {quadra.nome} tenha sido ótimo! Conte como foi a sua "
+        "experiência: a sua avaliação ajuda outros jogadores a escolher onde jogar.",
+        "",
+        *_dados_da_reserva(reserva),
+        "Situação: concluída",
+        "",
+        "Para avaliar, acesse o link abaixo (ele já traz o código da reserva):",
+        link_de_avaliacao(reserva.codigo),
+        "",
+        f"Dê uma nota de {NOTA_MIN} a {NOTA_MAX} estrelas e, se quiser, deixe um comentário de "
+        f"até {COMENTARIO_MAX} caracteres. Cada reserva pode ser avaliada uma vez.",
+        "",
+        "Obrigado por jogar com a gente!",
+        "Muzzi Tennis",
+    ]
+    return MensagemEmail(
+        para=reserva.cliente.email,
+        assunto=f"Reserva {reserva.codigo} concluída: avalie a {quadra.nome}",
         corpo="\n".join(linhas),
     )
 

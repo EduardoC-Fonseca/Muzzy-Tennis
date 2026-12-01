@@ -5,6 +5,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import MetodoPagamento, StatusEstorno, StatusPagamento, StatusReserva
+from app.schemas.avaliacao import AvaliacaoPublica
 from app.schemas.common import DataHora, Dinheiro
 from app.schemas.horario import Hora
 from app.schemas.usuario import Email, Nome, Telefone
@@ -155,7 +156,7 @@ class PagamentoRealizado(BaseModel):
 
 class ReservaDetalhada(ReservaPublica):
     """Resposta de GET /reservas/{codigo} (tarefas 18 e 49): a reserva com os pagamentos, o
-    cancelamento e se ela ainda pode ser cancelada."""
+    cancelamento, se ela ainda pode ser cancelada e a avaliação (tarefa 24)."""
 
     pagamentos: list[PagamentoPublico] = Field(
         description="Tentativas de pagamento, da mais antiga"
@@ -168,4 +169,10 @@ class ReservaDetalhada(ReservaPublica):
     )
     cancelamento_ate: DataHora | None = Field(
         description="Reserva confirmada: limite para cancelar com estorno (24 horas antes)"
+    )
+    avaliacao: AvaliacaoPublica | None = Field(
+        description="A avaliação feita pelo cliente, se houver (tarefa 24)"
+    )
+    avaliacao_permitida: bool = Field(
+        description="Se o cliente já pode avaliar: reserva concluída e ainda sem avaliação"
     )

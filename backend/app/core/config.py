@@ -52,10 +52,11 @@ class Settings(BaseSettings):
     smtp_senha: str | None = None
     smtp_starttls: bool = True
     email_remetente: str = "Muzzi Tennis <nao-responda@muzzi.local>"
-    # Endereço do front-end e rota da tela de cancelamento, usados no link enviado ao cliente
-    # (tarefa 69). O Flutter web usa rotas com "#" por padrão.
+    # Endereço do front-end e rotas das telas de cancelamento (tarefa 69) e de avaliação
+    # (tarefa 24), usados nos links enviados ao cliente. O Flutter web usa rotas com "#".
     frontend_url: str = "http://localhost:8080"
     frontend_rota_cancelamento: str = "/#/cancelar-reserva"
+    frontend_rota_avaliacao: str = "/#/avaliar-reserva"
 
     upload_dir: str = "uploads"
     upload_max_bytes: int = 5 * 1024 * 1024

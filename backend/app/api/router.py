@@ -10,5 +10,5 @@ api_router.include_router(horarios.router)
 api_router.include_router(reservas.router)
 api_router.include_router(usuarios.router)
 
-# Próximos módulos da EAP (docs/gerenciamento/cronograma.md):
-#   avaliacoes (24, 25)
+# As avaliações (tarefas 24 e 25) ficam em reservas (POST /reservas/{codigo}/avaliacao) e em
+# quadras (GET /quadras/{quadra_id}/avaliacoes).

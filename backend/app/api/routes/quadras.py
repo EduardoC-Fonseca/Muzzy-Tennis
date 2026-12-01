@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, statu
 from app.api.deps import DbSession, UsuarioAtual, UsuarioOpcional, exigir_papel
 from app.core.config import settings
 from app.models import PapelUsuario, StatusReserva, TipoPiso, Usuario
+from app.schemas.avaliacao import AvaliacaoPublica, AvaliacoesDaQuadra
 from app.schemas.common import Pagina
 from app.schemas.quadra import (
     FotoQuadraPublica,
@@ -16,7 +17,7 @@ from app.schemas.quadra import (
     UploadFotosResposta,
 )
 from app.schemas.reserva import ReservaPublica
-from app.services import quadra_service, reserva_service
+from app.services import avaliacao_service, quadra_service, reserva_service
 from app.services.quadra_service import ArquivoEnviado
 
 router = APIRouter(prefix="/quadras", tags=["Quadras"])
@@ -139,6 +140,38 @@ def obter_quadra(quadra_id: int, db: DbSession, usuario: UsuarioOpcional) -> Qua
     """Dados completos e todas as fotos. Quadra inativa só aparece para o dono e o
     administrador (envie o token); para os demais, ``404 QUADRA_NAO_ENCONTRADA``."""
     return QuadraPublica.model_validate(quadra_service.obter_quadra_visivel(db, quadra_id, usuario))
+
+
+@router.get(
+    "/{quadra_id}/avaliacoes",
+    response_model=AvaliacoesDaQuadra,
+    summary="Avaliações e nota média da quadra (público)",
+)
+def listar_avaliacoes(
+    quadra_id: int,
+    db: DbSession,
+    usuario: UsuarioOpcional,
+    pagina: PaginaParam = 1,
+    por_pagina: PorPaginaParam = 20,
+) -> AvaliacoesDaQuadra:
+    """Avaliações da quadra, das mais recentes, com a nota média, o total e a distribuição das
+    notas (tarefa 25, CT19). Não exige login. A média é recalculada a cada consulta, então
+    inclui uma avaliação assim que ela é enviada. Quadra inativa segue a regra do detalhe: só o
+    dono e o administrador a veem.
+
+    Erros: ``404 QUADRA_NAO_ENCONTRADA`` e ``422 VALIDACAO``.
+    """
+    quadra, avaliacoes, resumo = avaliacao_service.listar_avaliacoes(
+        db, quadra_id, usuario, pagina=pagina, por_pagina=por_pagina
+    )
+    itens = [AvaliacaoPublica.de(a) for a in avaliacoes]
+    return AvaliacoesDaQuadra(
+        quadra_id=quadra.id,
+        **resumo,
+        avaliacoes=Pagina[AvaliacaoPublica].montar(
+            itens, resumo["total_avaliacoes"], pagina, por_pagina
+        ),
+    )
 
 
 async def _ler_limitado(arquivo: UploadFile) -> ArquivoEnviado:
