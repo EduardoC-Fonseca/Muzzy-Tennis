@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.19.0 · **Última atualização:** 01/12/2026
+**Versão do contrato:** 0.20.0 · **Última atualização:** 01/12/2026
 
 ---
 
@@ -111,7 +111,7 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 |---|---|---|---|
 | 401 | `NAO_AUTENTICADO` | Sem token (`"Faça login para acessar este recurso."`), token inválido ou expirado | Redirecionar para o login |
 | 401 | `CREDENCIAIS_INVALIDAS` | Login com e-mail ou senha errados | Mensagem no formulário de login |
-| 403 | `USUARIO_INATIVO` | Conta desativada (login ou token válido) | Mensagem e logout |
+| 403 | `USUARIO_INATIVO` | Conta desativada pelo administrador (no login ou em qualquer requisição com um token já emitido) | Mensagem e logout |
 | 403 | `ACESSO_NEGADO` | Perfil sem permissão, ou recurso de outro proprietário | Mensagem "sem permissão" |
 | 403 | `CSRF_INVALIDO` | Escrita autenticada por cookie sem `X-CSRF-Token` válido | Buscar o token em `GET /auth/csrf` e repetir |
 | 403 | `ORIGEM_NAO_PERMITIDA` | Login vindo de uma origem fora de `CORS_ORIGINS` | Erro de configuração: liberar a origem no backend |
@@ -124,7 +124,7 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | 409 | `HORARIO_INDISPONIVEL` | Reserva de um horário que outro cliente reservou ou que o dono bloqueou (CT02, ver 6.12) | Recarregar a disponibilidade e pedir outro horário |
 | 422 | `LIMITE_JOGADORES_EXCEDIDO` | Reserva acima do limite de jogadores da quadra; traz `limite_jogadores` (CT04) | Erro no campo, com o máximo |
 | 422 | `LIMITE_RESERVAS_DIA` | Cliente com 2 reservas ativas na mesma data; traz `limite` | Mensagem `detail` |
-| 403 | `CLIENTE_INATIVO` | Reserva com o e-mail de um cliente desativado | Mensagem `detail` |
+| 403 | `CLIENTE_INATIVO` | Reserva ou pagamento com o e-mail de um cliente desativado | Mensagem `detail` |
 | 409 | `RESERVA_CONFLITO` | Duas primeiras reservas simultâneas com o mesmo e-mail novo (raro) | Repetir o envio |
 | 402 | `PAGAMENTO_RECUSADO` | Pagamento não aprovado (CT13, ver 6.13) | Mostrar `detail` e oferecer nova tentativa |
 | 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente (consulta, pagamento e cancelamento) | Pedir para conferir o código |
@@ -137,6 +137,8 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | 422 | `PERIODO_SEM_DATAS` | Nenhuma data do período cai nos dias da semana escolhidos | Mensagem no formulário |
 | 422 | `PERIODO_INVALIDO` | Na listagem de horários ou de reservas, `data_fim` antes de `data_inicio` (nos horários, também período acima de 92 dias) | Ajustar o filtro |
 | 404 | `FOTO_NAO_ENCONTRADA` | Foto inexistente ou de outra quadra | — |
+| 404 | `USUARIO_NAO_ENCONTRADO` | Usuário inexistente na gestão de usuários (ver 6.19) | — |
+| 422 | `DESATIVAR_PROPRIA_CONTA` | O administrador tentou desativar a própria conta (ver 6.19) | Esconder a ação na linha do próprio administrador |
 | 409 | `EMAIL_JA_CADASTRADO` | Cadastro de dono com e-mail já usado por outra conta (ver 6.4) | Erro no campo e-mail, com link para o login |
 | 422 | `VALIDACAO` | Campos inválidos ou ausentes (ver 4.1) | Erro em cada campo |
 | 422 | `FOTOS_REJEITADAS` | Nenhuma foto do envio foi aceita (ver 6.6) | Listar `rejeitadas[].motivo` |
@@ -589,6 +591,7 @@ Erros:
 | HTTP | `code` | Quando | Na tela |
 |---|---|---|---|
 | 402 | `PAGAMENTO_RECUSADO` | Pagamento não aprovado (CT13); traz `motivo` e `expira_em` | Mostrar `detail` e oferecer nova tentativa |
+| 403 | `CLIENTE_INATIVO` | O cliente da reserva foi desativado pelo administrador (verificado antes de tudo; a reserva já foi cancelada na desativação, ver 6.19) | Mostrar `detail` |
 | 404 | `RESERVA_NAO_ENCONTRADA` | Código inexistente | Pedir para conferir o código |
 | 409 | `RESERVA_EXPIRADA` | Prazo para pagar terminou (CT03) | Voltar à disponibilidade para reservar de novo |
 | 409 | `RESERVA_JA_CONFIRMADA` | A reserva já está paga | Mostrar a reserva confirmada |
@@ -745,11 +748,12 @@ Parâmetros de consulta (todos opcionais):
 
 `nome` e `email` enviados juntos precisam casar os dois. Para uma caixa de busca única, o front pode enviar o texto em `email` quando ele tiver `@` e em `nome` nos demais casos.
 
-Resposta `200`: página (`itens`, `total`, `pagina`, `por_pagina`, `total_paginas`) de usuários, no mesmo formato de `GET /auth/me` (6.3). Nunca traz a senha.
+Resposta `200`: página (`itens`, `total`, `pagina`, `por_pagina`, `total_paginas`) de usuários, no formato de `GET /auth/me` (6.3) mais `data_desativacao` (quando a conta foi desativada; `null` se ativa). Nunca traz a senha.
 
 ```json
 200 { "itens": [ { "id": 7, "nome": "Ana Cliente", "email": "ana@exemplo.com", "telefone": "(31) 98888-7777",
-                   "papel": "cliente", "status": true, "criado_em": "2026-11-29T10:12:03-03:00" } ],
+                   "papel": "cliente", "status": true, "criado_em": "2026-11-29T10:12:03-03:00",
+                   "data_desativacao": null } ],
       "total": 1, "pagina": 1, "por_pagina": 20, "total_paginas": 1 }
 ```
 
@@ -758,6 +762,54 @@ Resposta `200`: página (`itens`, `total`, `pagina`, `por_pagina`, `total_pagina
 | 401 | `NAO_AUTENTICADO` | Sem token | Ir para o login |
 | 403 | `ACESSO_NEGADO` | Não é administrador | Mostrar `detail` |
 | 422 | `VALIDACAO` | `papel` ou `status` inválido, paginação fora dos limites ou texto acima de 150 caracteres | Ajustar o filtro |
+
+### 6.19 `PATCH /usuarios/{usuario_id}/status` ✅ — Desativar ou reativar um usuário (administrador)
+
+**Tarefas 21 e 55 · RF05 · HU05 · CT17, CT18.** Exige login de **administrador**. Vale para qualquer conta: administrador, dono de quadra ou cliente. Corpo JSON:
+
+| Campo | Tipo | Obrigatório | Observação |
+|---|---|---|---|
+| `status` | booleano | sim | `false` desativa a conta; `true` a reativa |
+
+Efeitos da **desativação** (CT17), que valem na hora:
+
+- o login responde `403 USUARIO_INATIVO`, e qualquer requisição com um token ou cookie já emitido também. O front deve tratar esse código como logout;
+- as quadras de um dono desativado somem da busca e do detalhe público e não aceitam reservas;
+- um cliente desativado não faz nem paga reservas (`403 CLIENTE_INATIVO`).
+
+Reservas canceladas na desativação, na mesma operação:
+
+| Conta desativada | Reservas canceladas | Estorno |
+|---|---|---|
+| Cliente | As **aguardando pagamento** dele. O horário volta a ficar disponível, e pagar depois dá `403 CLIENTE_INATIVO` | Nenhum (nada foi pago). As reservas já pagas continuam valendo e ainda podem ser canceladas pelo código (6.14) |
+| Dono de quadra | Todas as reservas **aguardando pagamento** e **confirmadas** das quadras dele cujo horário ainda não começou. Os horários voltam a ficar disponíveis | **100%** do valor pago, sem a regra das 24 horas, pelo mesmo fluxo de estorno do cancelamento (6.14) |
+
+- O motivo fica em `cancelamento.motivo`, e quem cancelou (o administrador) em `cancelado_por_id`. A consulta da reserva (6.16) mostra esse motivo e os estornos ao cliente. Os textos são:
+  - cliente: *"Reserva cancelada pela administração: a conta do cliente foi desativada antes do pagamento."*;
+  - dono: *"Reserva cancelada pela administração: a conta do proprietário da quadra foi desativada. Todo valor pago é devolvido ao cliente."*
+- Cada cliente afetado recebe um **e-mail** com o motivo, os dados da reserva e o valor devolvido (ou "nada foi cobrado").
+- Reservas cujo horário já começou, ou já canceladas, expiradas e concluídas, não mudam. Uma reserva pendente com o prazo de pagamento vencido vira `expirada`, como na rotina de expiração.
+- Se o provedor de pagamento falhar, o cancelamento vale do mesmo jeito e o estorno fica `pendente` até a rotina periódica reenviá-lo.
+
+A **reativação** (CT18) devolve o acesso: o login volta a funcionar e as quadras do dono reaparecem. As reservas canceladas na desativação **continuam canceladas**. Pedir o status que a conta já tem não muda nada (`200`, sem alterar a `data_desativacao` e sem cancelar nada).
+
+Resposta `200`: o usuário atualizado, no formato da listagem (6.18), mais `reservas_canceladas`, o número de reservas canceladas pela operação (sempre `0` na reativação).
+
+```json
+200 { "id": 4, "nome": "Maria Souza", "email": "maria@email.com", "telefone": "(31) 99999-9999",
+      "papel": "dono_quadra", "status": false, "criado_em": "2026-11-24T09:00:00-03:00",
+      "data_desativacao": "2026-12-01T12:24:09.805065-03:00", "reservas_canceladas": 3 }
+```
+
+| HTTP | `code` | Quando | Na tela |
+|---|---|---|---|
+| 401 | `NAO_AUTENTICADO` | Sem token | Ir para o login |
+| 403 | `ACESSO_NEGADO` | Não é administrador | Mostrar `detail` |
+| 404 | `USUARIO_NAO_ENCONTRADO` | Usuário inexistente | Recarregar a lista |
+| 422 | `DESATIVAR_PROPRIA_CONTA` | O administrador tentou desativar a própria conta | Esconder a ação na própria linha |
+| 422 | `VALIDACAO` | `status` ausente ou não booleano, ou campo desconhecido | — |
+
+**Controle de acesso (tarefa 55):** todas as rotas de `/usuarios` exigem administrador; a exigência fica no próprio roteador da API, e uma rota nova nesse caminho já nasce restrita.
 
 ## 7. Fluxos das telas
 
@@ -957,10 +1009,13 @@ O formulário é o mesmo do cadastro (7.2), mais um interruptor **"Quadra ativa"
     → tabela: nome, e-mail, papel, status (ativo/inativo)
     → busca por nome e/ou e-mail → GET /usuarios?nome={texto}&email={texto}
     → filtros de papel e status; paginação por `pagina`
+    → "Desativar" / "Reativar" na linha → confirmar → PATCH /usuarios/{id}/status {"status": false|true}
+        ├─ 200 → atualizar a linha com o usuário devolvido
+        └─ 422 DESATIVAR_PROPRIA_CONTA → mostrar `detail`
     └─ 403 ACESSO_NEGADO → a conta logada não é de administrador
 ```
 
-A desativação e a reativação de usuários (tarefa 21) ainda estão planejadas (seção 8).
+Na linha do próprio administrador (o `id` de `GET /auth/me`), esconda ou desabilite o botão "Desativar". Na confirmação, vale avisar o efeito: para um dono, as quadras somem para os clientes e as reservas futuras são canceladas com estorno integral; para um cliente, as reservas ainda não pagas são canceladas. Depois, mostre `reservas_canceladas` ("3 reservas canceladas").
 
 ### 7.10 Mapeamento de campos — formulário da reserva
 
@@ -979,13 +1034,13 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Tarefa (EAP) | Funcionalidade | Endpoint previsto |
 |---|---|---|
-| 21, 55 | Desativação e reativação de usuários (admin) | `PATCH /usuarios/{id}/status` |
 | 24, 25 | Avaliações | `POST /reservas/{codigo}/avaliacao`, `GET /quadras/{id}/avaliacoes` |
 
 ## Histórico de alterações
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.20.0 | 01/12/2026 | Desativação e reativação de usuários (tarefas 21 e 55): `PATCH /usuarios/{usuario_id}/status` (6.19), só para o administrador, que não pode desativar a própria conta. A desativação cancela as reservas não pagas do cliente e as reservas futuras das quadras do dono (com estorno de 100%), com o motivo em `cancelamento.motivo`, avisa os clientes por e-mail e responde `reservas_canceladas`. O pagamento de reserva de cliente desativado dá `403 CLIENTE_INATIVO` (6.13). `GET /usuarios` passa a trazer `data_desativacao`. Novos códigos `USUARIO_NAO_ENCONTRADO` e `DESATIVAR_PROPRIA_CONTA`. Fluxo 7.16 com as ações. Tarefas 21 e 55 retiradas dos planejados. |
 | 0.19.0 | 01/12/2026 | Listagem e pesquisa de usuários (tarefa 19): `GET /usuarios` (6.18), só para o administrador, com pesquisa por `nome` e `email`, filtros de `papel` e `status` e paginação. Fluxo 7.16. Tarefa 19 retirada dos planejados. |
 | 0.18.0 | 01/12/2026 | **Mudanças incompatíveis:** o cancelamento (6.14) não pede mais o e-mail: basta o código, e o corpo (só `motivo`) é opcional; enviar `email` agora dá `422 VALIDACAO`. A tela de cancelamento (6.14.1, 7.12) não pede mais o e-mail. Removida a rota `GET /quadras/{quadra_id}/reservas`; em `GET /quadras/minhas/reservas` (6.17), novo filtro `nome`, pelo nome da quadra. |
 | 0.17.0 | 30/11/2026 | Consulta das reservas (tarefas 18 e 49): `GET /reservas/{codigo}` (6.16), pública, com pagamentos, cancelamento, `cancelamento_permitido` e `cancelamento_ate`; `GET /quadras/minhas/reservas` e `GET /quadras/{quadra_id}/reservas` (6.17), do dono, com filtros de status e período e paginação. `PERIODO_INVALIDO` também na listagem de reservas. Fluxos 7.14 e 7.15. Removidas dos planejados. |
