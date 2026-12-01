@@ -87,8 +87,8 @@ def test_cliente_recebe_o_codigo_ao_reservar(client, db, reservar, emails):
     assert "Observações: Levar bolinhas" in corpo
     assert "Situação: aguardando pagamento" in corpo
     assert (
-        "Para cancelar, acesse o link abaixo e informe o e-mail usado na reserva e o código "
-        f"{codigo}:\n{_link(codigo)}" in corpo
+        f"Para cancelar, acesse o link abaixo (ele já traz o código da reserva):\n{_link(codigo)}"
+        in corpo
     )
 
 
@@ -182,12 +182,12 @@ def test_link_usa_o_endereco_configurado(monkeypatch):
     )
 
 
-def test_link_leva_ao_cancelamento_com_o_email(client, reservar, emails):
-    """O link traz o código; com o e-mail da reserva, o cancelamento funciona."""
+def test_link_leva_ao_cancelamento(client, reservar, emails):
+    """O link traz o código, e só ele basta para cancelar."""
     codigo = reservar()
     link = notificacao.link_de_cancelamento(codigo)
     codigo_do_link = link.split("codigo=")[1]
-    resp = client.post(f"/api/reservas/{codigo_do_link}/cancelamento", json={"email": EMAIL})
+    resp = client.post(f"/api/reservas/{codigo_do_link}/cancelamento")
     assert resp.status_code == 201
     assert EMAIL not in link
 

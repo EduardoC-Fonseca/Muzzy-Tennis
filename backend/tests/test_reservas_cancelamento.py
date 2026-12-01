@@ -72,8 +72,8 @@ def reservar(client, db, quadra):
     return _reservar
 
 
-def _cancelar(client, codigo, email=EMAIL, **campos):
-    return client.post(f"/api/reservas/{codigo}/cancelamento", json={"email": email, **campos})
+def _cancelar(client, codigo, **campos):
+    return client.post(f"/api/reservas/{codigo}/cancelamento", json=campos)
 
 
 def _recarregar(db, reserva) -> Reserva:
@@ -275,17 +275,16 @@ def test_status_que_nao_permitem_cancelar(client, db, reservar, emails, status, 
     assert resp.json()["code"] == code
 
 
-def test_email_diferente_da_404_sem_revelar_a_reserva(client, db, reservar, emails):
+def test_so_o_codigo_basta_sem_corpo(client, db, reservar, emails):
     reserva = reservar()
-    resp = _cancelar(client, reserva.codigo, email="outra@muzzi.test")
-    assert resp.status_code == 404
-    assert resp.json()["code"] == "RESERVA_NAO_ENCONTRADA"
-    assert _recarregar(db, reserva).status == StatusReserva.CONFIRMADA
+    resp = client.post(f"/api/reservas/{reserva.codigo}/cancelamento")
+    assert resp.status_code == 201, resp.text
+    assert _recarregar(db, reserva).status == StatusReserva.CANCELADA
 
 
-def test_email_e_codigo_sem_diferenciar_maiusculas(client, reservar, emails):
+def test_codigo_sem_diferenciar_maiusculas(client, reservar, emails):
     reserva = reservar()
-    resp = _cancelar(client, reserva.codigo.lower(), email="  ANA@Muzzi.test ")
+    resp = _cancelar(client, reserva.codigo.lower())
     assert resp.status_code == 201
 
 
@@ -298,10 +297,9 @@ def test_codigo_inexistente_da_404(client, emails):
 @pytest.mark.parametrize(
     ("corpo", "campo"),
     [
-        ({}, "email"),
-        ({"email": "invalido"}, "email"),
-        ({"email": EMAIL, "motivo": "x" * 301}, "motivo"),
-        ({"email": EMAIL, "quem": "dono"}, "quem"),
+        ({"motivo": "x" * 301}, "motivo"),
+        ({"email": EMAIL}, "email"),  # o e-mail não é mais pedido
+        ({"quem": "dono"}, "quem"),
     ],
 )
 def test_validacoes_do_corpo(client, reservar, emails, corpo, campo):

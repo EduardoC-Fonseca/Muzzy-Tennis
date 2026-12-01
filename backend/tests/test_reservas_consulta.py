@@ -129,7 +129,7 @@ def test_reserva_cancelada_traz_o_cancelamento_e_os_estornos(client, quadra, res
     codigo = reservar(quadra, pagar=True)
     client.post(
         f"/api/reservas/{codigo}/cancelamento",
-        json={"email": "ana@muzzi.test", "motivo": "Chuva"},
+        json={"motivo": "Chuva"},
     )
     corpo = client.get(f"/api/reservas/{codigo}").json()
     assert corpo["status"] == "cancelada"
@@ -210,17 +210,31 @@ def test_dono_lista_todas_as_reservas_das_suas_quadras(client, dono, cenario):
     assert item["quadra"]["nome"] == "Quadra Central"
 
 
-def test_dono_lista_as_reservas_de_uma_quadra(client, dono, quadra, cenario):
+def test_filtro_pelo_nome_da_quadra(client, dono, cenario):
     _, headers = dono
     c = cenario["codigos"]
-    assert _codigos(client.get(f"/api/quadras/{quadra.id}/reservas", headers=headers)) == [
+    url = "/api/quadras/minhas/reservas"
+    assert _codigos(client.get(url, params={"nome": "central"}, headers=headers)) == [
         c["antes"],
         c["depois"],
     ]
-    quadra2 = cenario["quadra2"]
-    assert _codigos(client.get(f"/api/quadras/{quadra2.id}/reservas", headers=headers)) == [
-        c["dois"]
-    ]
+    assert _codigos(client.get(url, params={"nome": "quadra dois"}, headers=headers)) == [c["dois"]]
+    # Todas as palavras precisam aparecer; a quadra de outro dono nunca entra.
+    assert _codigos(client.get(url, params={"nome": "dois central"}, headers=headers)) == []
+    assert _codigos(client.get(url, params={"nome": "alheia"}, headers=headers)) == []
+    assert len(_codigos(client.get(url, params={"nome": "  "}, headers=headers))) == 3
+
+
+def test_nome_com_curinga_e_literal(client, dono, cenario):
+    _, headers = dono
+    resp = client.get("/api/quadras/minhas/reservas", params={"nome": "%"}, headers=headers)
+    assert _codigos(resp) == []
+
+
+def test_rota_de_reservas_por_quadra_nao_existe(client, dono, quadra):
+    _, headers = dono
+    resp = client.get(f"/api/quadras/{quadra.id}/reservas", headers=headers)
+    assert resp.status_code in (404, 405)
 
 
 def test_filtro_por_status(client, dono, cenario):
@@ -291,29 +305,13 @@ def test_dono_sem_reservas_recebe_lista_vazia(client, dono, quadra):
 # --- Dono: permissões ------------------------------------------------------------------------
 
 
-def test_sem_login_da_401(client, quadra):
+def test_sem_login_da_401(client):
     assert client.get("/api/quadras/minhas/reservas").status_code == 401
-    assert client.get(f"/api/quadras/{quadra.id}/reservas").status_code == 401
-
-
-def test_quadra_de_outro_dono_da_403(client, dono, cenario):
-    _, headers = dono
-    resp = client.get(f"/api/quadras/{cenario['de_outro'].id}/reservas", headers=headers)
-    assert resp.status_code == 403
-    assert resp.json()["code"] == "ACESSO_NEGADO"
-
-
-def test_quadra_inexistente_da_404(client, dono):
-    _, headers = dono
-    resp = client.get("/api/quadras/999999/reservas", headers=headers)
-    assert resp.status_code == 404
-    assert resp.json()["code"] == "QUADRA_NAO_ENCONTRADA"
 
 
 def test_administrador_nao_consulta(client, login, quadra):
     _, headers = login(email="admin@muzzi.test", papel=PapelUsuario.ADMINISTRADOR)
     assert client.get("/api/quadras/minhas/reservas", headers=headers).status_code == 403
-    assert client.get(f"/api/quadras/{quadra.id}/reservas", headers=headers).status_code == 403
 
 
 def test_status_invalido_da_422(client, dono):

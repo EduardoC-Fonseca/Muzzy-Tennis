@@ -77,7 +77,7 @@ def reservar(client, db, quadra):
 
 
 def _cancelar(client, codigo):
-    resp = client.post(f"/api/reservas/{codigo}/cancelamento", json={"email": EMAIL})
+    resp = client.post(f"/api/reservas/{codigo}/cancelamento")
     assert resp.status_code == 201, resp.text
     return resp.json()
 
@@ -183,7 +183,7 @@ def test_fora_do_prazo_nao_estorna(client, db, reservar, provedor):
     reserva = reservar()
     reserva.horario.data = hoje_local()
     db.commit()
-    resp = client.post(f"/api/reservas/{reserva.codigo}/cancelamento", json={"email": EMAIL})
+    resp = client.post(f"/api/reservas/{reserva.codigo}/cancelamento")
     assert resp.status_code == 422
     assert falso.estornos == []
     assert db.scalar(select(Estorno)) is None
