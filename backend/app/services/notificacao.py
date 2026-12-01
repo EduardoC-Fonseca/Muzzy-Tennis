@@ -71,7 +71,7 @@ def _data_hora(momento: datetime) -> str:
 
 def link_de_cancelamento(codigo: str) -> str:
     """Link da tela de cancelamento do front-end, com o código da reserva já preenchido. A tela
-    pede o e-mail e chama ``POST /reservas/{codigo}/cancelamento``."""
+    chama ``POST /reservas/{codigo}/cancelamento``."""
     base = settings.frontend_url.rstrip("/")
     return f"{base}{settings.frontend_rota_cancelamento}?{urlencode({'codigo': codigo})}"
 
@@ -94,8 +94,7 @@ def _dados_da_reserva(reserva: Reserva) -> list[str]:
 
 def _instrucoes_de_cancelamento(reserva: Reserva) -> list[str]:
     return [
-        "Para cancelar, acesse o link abaixo e informe o e-mail usado na reserva e o código "
-        f"{reserva.codigo}:",
+        "Para cancelar, acesse o link abaixo (ele já traz o código da reserva):",
         link_de_cancelamento(reserva.codigo),
     ]
 

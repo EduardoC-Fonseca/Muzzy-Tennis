@@ -322,8 +322,7 @@ def valor_do_estorno(reserva: Reserva) -> Decimal:
 def cancelar_reserva(db: Session, codigo: str, dados: CancelamentoCriar) -> Reserva:
     """Cancela a reserva a pedido do cliente (HU02).
 
-    - O cliente confirma o e-mail da reserva; se não bater, a resposta é a mesma de um código
-      inexistente (``404``), para não revelar que a reserva existe.
+    - O código da reserva basta para identificá-la (é aleatório e só chega ao cliente).
     - Confirmada: só com pelo menos 24 horas de antecedência (CT05). Com menos, a resposta é
       ``422 PRAZO_CANCELAMENTO_EXCEDIDO`` e nada muda (CT06). Dentro do prazo, o
       ``percentual_estorno`` é ``ESTORNO_PERCENTUAL_DENTRO_PRAZO`` (100%).
@@ -333,8 +332,6 @@ def cancelar_reserva(db: Session, codigo: str, dados: CancelamentoCriar) -> Rese
       ``cancelado_por_id`` (D2). O aviso ao dono (CT14) é enviado pela rota, depois do commit.
     """
     reserva = obter_reserva_por_codigo(db, codigo, travar=True)
-    if reserva.cliente.email != dados.email:
-        raise NaoEncontradoError("Reserva não encontrada.", code="RESERVA_NAO_ENCONTRADA")
 
     if prazo_de_pagamento_vencido(reserva):
         expirar_reserva(reserva)

@@ -94,9 +94,13 @@ def pagar_reserva(
     summary="Cancelar a reserva (cliente, sem login)",
 )
 def cancelar_reserva(
-    codigo: str, dados: CancelamentoCriar, db: DbSession, tarefas: BackgroundTasks
+    codigo: str,
+    db: DbSession,
+    tarefas: BackgroundTasks,
+    dados: CancelamentoCriar | None = None,
 ) -> CancelamentoRealizado:
-    """O cliente cancela pelo ``codigo`` da reserva, confirmando o ``email`` usado nela (HU02).
+    """O cliente cancela só com o ``codigo`` da reserva, sem login (HU02). O corpo é opcional e
+    pode trazer o ``motivo``.
     O horário volta para a disponibilidade e o dono da quadra recebe um aviso por e-mail (CT14).
 
     - Reserva **confirmada**: só até 24 horas antes do início (CT05); 100% do valor pago é
@@ -104,11 +108,11 @@ def cancelar_reserva(
       menos de 24 horas: ``422 PRAZO_CANCELAMENTO_EXCEDIDO`` (CT06).
     - Reserva **aguardando pagamento**: pode ser cancelada a qualquer momento, sem estorno.
 
-    Erros: ``404 RESERVA_NAO_ENCONTRADA`` (código inexistente ou e-mail diferente),
+    Erros: ``404 RESERVA_NAO_ENCONTRADA``,
     ``409 RESERVA_CANCELADA``, ``409 RESERVA_EXPIRADA``, ``409 RESERVA_CONCLUIDA``,
     ``422 PRAZO_CANCELAMENTO_EXCEDIDO`` e ``422 VALIDACAO``.
     """
-    reserva = reserva_service.cancelar_reserva(db, codigo, dados)
+    reserva = reserva_service.cancelar_reserva(db, codigo, dados or CancelamentoCriar())
     tarefas.add_task(notificacao.enviar_email, notificacao.aviso_de_cancelamento_ao_dono(reserva))
     return CancelamentoRealizado(
         cancelamento=_cancelamento_publico(reserva),

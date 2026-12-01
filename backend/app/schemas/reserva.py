@@ -94,12 +94,10 @@ class PagamentoCriar(BaseModel):
 
 
 class CancelamentoCriar(BaseModel):
-    """Corpo de POST /reservas/{codigo}/cancelamento. O cliente confirma o e-mail usado na
-    reserva: só o código não basta para cancelar."""
+    """Corpo (opcional) de POST /reservas/{codigo}/cancelamento: o código basta para cancelar."""
 
     model_config = ConfigDict(extra="forbid")
 
-    email: Email
     motivo: str | None = Field(default=None, max_length=300)
 
     @field_validator("motivo")
