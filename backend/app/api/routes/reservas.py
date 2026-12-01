@@ -1,5 +1,5 @@
 """Reservas do cliente, sem login: criação (tarefa 14), pagamento (tarefa 15) e cancelamento
-(tarefa 16). Consulta: tarefas 18 e 49."""
+(tarefa 16), com e-mails ao cliente (tarefa 69). Consulta: tarefas 18 e 49."""
 
 from fastapi import APIRouter, BackgroundTasks, status
 
@@ -26,16 +26,21 @@ router = APIRouter(prefix="/reservas", tags=["Reservas"])
     status_code=status.HTTP_201_CREATED,
     summary="Reservar um horário (cliente, sem login)",
 )
-def criar_reserva(dados: ReservaCriar, db: DbSession) -> ReservaPublica:
+def criar_reserva(dados: ReservaCriar, db: DbSession, tarefas: BackgroundTasks) -> ReservaPublica:
     """O cliente escolhe um horário disponível (``GET /quadras/{id}/horarios``) e se identifica
     pelo nome e e-mail. A reserva nasce ``aguardando_pagamento``, ocupa o horário e precisa ser
-    paga até ``expira_em``.
+    paga até ``expira_em``. O cliente recebe por e-mail o código da reserva, o prazo para pagar
+    e o link da tela de cancelamento (tarefa 69).
 
     Erros: ``404 HORARIO_NAO_ENCONTRADO``, ``409 HORARIO_INDISPONIVEL`` (CT02),
     ``409 HORARIO_PASSADO``, ``422 LIMITE_JOGADORES_EXCEDIDO`` (CT04),
     ``422 LIMITE_RESERVAS_DIA``, ``403 CLIENTE_INATIVO`` e ``422 VALIDACAO``.
     """
-    return ReservaPublica.model_validate(reserva_service.criar_reserva(db, dados))
+    reserva = reserva_service.criar_reserva(db, dados)
+    tarefas.add_task(
+        notificacao.enviar_email, notificacao.confirmacao_da_reserva_ao_cliente(reserva)
+    )
+    return ReservaPublica.model_validate(reserva)
 
 
 @router.post(
@@ -45,9 +50,12 @@ def criar_reserva(dados: ReservaCriar, db: DbSession) -> ReservaPublica:
     summary="Pagar a reserva (pagamento simulado, sem login)",
     responses={402: {"description": "Pagamento recusado (CT13): a reserva não é confirmada"}},
 )
-def pagar_reserva(codigo: str, dados: PagamentoCriar, db: DbSession) -> PagamentoRealizado:
+def pagar_reserva(
+    codigo: str, dados: PagamentoCriar, db: DbSession, tarefas: BackgroundTasks
+) -> PagamentoRealizado:
     """Paga o ``valor_total`` da reserva pelo ``codigo`` recebido na criação. Aprovado, a reserva
-    vira ``confirmada`` (CT01).
+    vira ``confirmada`` (CT01) e o cliente recebe a confirmação por e-mail, com a regra e o link
+    de cancelamento (tarefa 69).
 
     Erros: ``402 PAGAMENTO_RECUSADO`` (CT13; dá para tentar de novo até ``expira_em``),
     ``404 RESERVA_NAO_ENCONTRADA``, ``409 RESERVA_EXPIRADA`` (prazo vencido: o horário é
@@ -55,6 +63,9 @@ def pagar_reserva(codigo: str, dados: PagamentoCriar, db: DbSession) -> Pagament
     ``409 RESERVA_CONCLUIDA`` e ``422 VALIDACAO``.
     """
     pagamento, reserva = reserva_service.pagar_reserva(db, codigo, dados)
+    tarefas.add_task(
+        notificacao.enviar_email, notificacao.confirmacao_do_pagamento_ao_cliente(reserva)
+    )
     return PagamentoRealizado(
         pagamento=PagamentoPublico.model_validate(pagamento),
         reserva=ReservaPublica.model_validate(reserva),

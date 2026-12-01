@@ -6,7 +6,7 @@ de João Monlevade, sem fuso, como o dono as cadastra. Já os registros de audit
 comparar algo com um horário de quadra.
 """
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from app.core.config import settings
@@ -19,3 +19,10 @@ def agora_local() -> datetime:
 
 def hoje_local() -> date:
     return agora_local().date()
+
+
+def utc_para_local(momento: datetime) -> datetime:
+    """Converte um timestamp do banco (UTC, sem tzinfo) para o fuso configurado, sem tzinfo."""
+    return (
+        momento.replace(tzinfo=UTC).astimezone(ZoneInfo(settings.fuso_horario)).replace(tzinfo=None)
+    )
