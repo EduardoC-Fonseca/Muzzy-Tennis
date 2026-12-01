@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.14.0 · **Última atualização:** 29/11/2026
+**Versão do contrato:** 0.16.0 · **Última atualização:** 29/11/2026
 
 ---
 
@@ -32,7 +32,7 @@ Recomendação: centralizar a URL base num único lugar do app (ex.: `const apiB
 | Formato | JSON UTF-8 (`Content-Type: application/json`), exceto o login (form-urlencoded) e o envio de fotos (multipart). |
 | Nomes de campos | `snake_case`, iguais ao [modelo de dados](db/modelo_dados.md). |
 | IDs | Inteiros. |
-| Datas e horas (registros) | Momentos como `criado_em` vêm em ISO 8601 **UTC** com sufixo `Z` (ex.: `2026-11-23T23:03:57.621568Z`). Converta para o horário local na exibição (`DateTime.parse(s).toLocal()`). |
+| Datas e horas (registros) | Momentos como `criado_em` vêm em ISO 8601 no **horário de Brasília** (`FUSO_HORARIO`), com o deslocamento explícito (ex.: `2026-11-30T12:25:35.132006-03:00`). Para exibir, basta formatar a data e a hora do texto; `DateTime.parse(s)` também lê o deslocamento e devolve o instante correto (em UTC no Dart). O banco continua guardando UTC. |
 | Datas e horas dos horários de quadra | `data` em `AAAA-MM-DD` e `hora_inicio`/`hora_fim` em `HH:MM`, **sem fuso**: já são o horário local da quadra (`America/Sao_Paulo`). **Não converta**. Na entrada, a hora aceita `HH:MM` ou `HH:MM:SS` (os segundos são descartados). |
 | Valores monetários | Na resposta, sempre **número** (ex.: `95.5`). Na requisição, aceita número ou texto (`80`, `"80.00"`), com no máximo 2 casas decimais. |
 | Enums | Texto minúsculo, exatamente como na [seção 5](#5-enums). Qualquer outro valor é rejeitado. |
@@ -208,7 +208,7 @@ Requer token. Devolve o usuário autenticado (`UsuarioPublico`):
 ```json
 200 {
   "id": 1, "nome": "Admin Dev", "email": "admin@muzzi.local", "telefone": null,
-  "papel": "administrador", "status": true, "criado_em": "2026-11-22T02:02:20Z"
+  "papel": "administrador", "status": true, "criado_em": "2026-11-21T23:02:20-03:00"
 }
 ```
 Use `papel` para decidir quais telas exibir.
@@ -243,7 +243,7 @@ Não há campo `papel`: enviá-lo dá `422` ("Campo não permitido."). A **confi
 ```json
 201 {
   "id": 4, "nome": "Maria Souza", "email": "maria@email.com", "telefone": "(31) 99999-9999",
-  "papel": "dono_quadra", "status": true, "criado_em": "2026-11-24T14:10:00Z"
+  "papel": "dono_quadra", "status": true, "criado_em": "2026-11-24T11:10:00-03:00"
 }
 ```
 A resposta **não traz token**. Para entrar direto após o cadastro, chame `POST /auth/login` com o e-mail e a senha digitados.
@@ -283,7 +283,7 @@ Erros:
   "endereco": "Rua das Flores", "numero": "100", "bairro": "Centro",
   "cidade": "João Monlevade", "estado": "MG", "cep": "35930-000",
   "ativa": true, "fotos": [],
-  "criado_em": "2026-11-23T23:03:57.621568Z", "atualizado_em": "2026-11-23T23:03:57.621575Z"
+  "criado_em": "2026-11-23T20:03:57.621568-03:00", "atualizado_em": "2026-11-23T20:03:57.621575-03:00"
 }
 ```
 
@@ -513,9 +513,9 @@ Resposta **`201`**, `ReservaPublica`:
   "quantidade_jogadores": 2,
   "valor_total": 80.0,
   "observacoes": null,
-  "expira_em": "2026-11-27T15:49:55Z",
+  "expira_em": "2026-11-27T12:49:55-03:00",
   "confirmada_em": null,
-  "criado_em": "2026-11-27T14:49:55Z",
+  "criado_em": "2026-11-27T11:49:55-03:00",
   "quadra": { "id": 3, "nome": "Quadra Central", "endereco": "Rua das Flores", "numero": "100",
               "bairro": "Centro", "cidade": "João Monlevade", "estado": "MG" },
   "horario": { "id": 41, "data": "2026-11-28", "hora_inicio": "10:00", "hora_fim": "11:00" },
@@ -524,7 +524,7 @@ Resposta **`201`**, `ReservaPublica`:
 ```
 
 - **`codigo`** identifica a reserva no pagamento (6.13) e, nas próximas tarefas, na consulta e no cancelamento. Mostre-o com destaque e peça ao cliente que o guarde. Ele não tem letras e números fáceis de confundir (`0`/`O`, `1`/`I`/`L`).
-- A reserva nasce **`aguardando_pagamento`** e já **ocupa o horário**, que some da disponibilidade. O cliente tem até **`expira_em`** (UTC; padrão de 60 minutos, `RESERVA_PRAZO_PAGAMENTO_MINUTOS`) para pagar; depois disso a reserva expira e o horário volta a ficar livre (CT03). Uma rotina do backend expira as reservas vencidas a cada minuto (`EXPIRACAO_INTERVALO_SEGUNDOS`, padrão 60), então o horário pode levar até esse intervalo para reaparecer na disponibilidade; uma tentativa de pagamento depois do prazo expira a reserva na hora (6.13). Mostre a contagem regressiva convertendo para o horário local e, quando ela zerar, trate a reserva como expirada.
+- A reserva nasce **`aguardando_pagamento`** e já **ocupa o horário**, que some da disponibilidade. O cliente tem até **`expira_em`** (horário de Brasília; padrão de 60 minutos, `RESERVA_PRAZO_PAGAMENTO_MINUTOS`) para pagar; depois disso a reserva expira e o horário volta a ficar livre (CT03). Uma rotina do backend expira as reservas vencidas a cada minuto (`EXPIRACAO_INTERVALO_SEGUNDOS`, padrão 60), então o horário pode levar até esse intervalo para reaparecer na disponibilidade; uma tentativa de pagamento depois do prazo expira a reserva na hora (6.13). Mostre a contagem regressiva convertendo para o horário local e, quando ela zerar, trate a reserva como expirada.
 - **`valor_total`** é o `preco_efetivo` do horário, e não depende da quantidade de jogadores.
 - **Cliente pelo e-mail (D1):** na primeira reserva, o cliente é criado sem senha. Nas próximas, o mesmo e-mail é reaproveitado, e o nome e o telefone já gravados **não** são alterados: `cliente` na resposta mostra os dados gravados.
 - **Limite diário:** cada cliente pode ter no máximo **2 reservas ativas para a mesma data** (`LIMITE_RESERVAS_DIA_CLIENTE`), somando todas as quadras. Contam as reservas aguardando pagamento, confirmadas e concluídas; as canceladas e expiradas não contam.
@@ -551,6 +551,8 @@ Erros, na ordem em que são verificados:
 422 { "detail": "Esta quadra permite no máximo 4 jogadores.", "code": "LIMITE_JOGADORES_EXCEDIDO", "limite_jogadores": 4 }
 ```
 
+> **E-mail ao cliente (tarefa 69).** Depois de responder `201`, a API envia ao e-mail da reserva o **código da reserva**, a quadra com o endereço, a data e o horário, os jogadores, o valor, o prazo para pagar (no horário local) e o **link da tela de cancelamento** (ver 6.14). Sem `SMTP_HOST`, o e-mail aparece no log da API. Uma falha no envio não desfaz a reserva.
+
 ### 6.13 `POST /reservas/{codigo}/pagamento` ✅ — Pagar a reserva (simulado, sem login)
 
 Público: não exige login nem `X-CSRF-Token`. O `codigo` é o recebido na criação (6.12), sem diferenciar maiúsculas. O pagamento é **simulado**: nenhum dado de cartão é enviado nem guardado, e nenhum serviço externo é chamado. Corpo JSON:
@@ -565,8 +567,8 @@ Resposta **`201`** com o pagamento aprovado e a reserva **`confirmada`** (CT01):
 ```json
 {
   "pagamento": { "codigo_transacao": "SIM-3F9A1C...", "metodo": "pix", "valor": 80.0,
-                 "status": "pago", "pago_em": "2026-11-27T15:02:10Z", "criado_em": "2026-11-27T15:02:10Z" },
-  "reserva": { "codigo": "MZ-7K4P2QXA", "status": "confirmada", "confirmada_em": "2026-11-27T15:02:10Z", "...": "..." }
+                 "status": "pago", "pago_em": "2026-11-27T12:02:10-03:00", "criado_em": "2026-11-27T12:02:10-03:00" },
+  "reserva": { "codigo": "MZ-7K4P2QXA", "status": "confirmada", "confirmada_em": "2026-11-27T12:02:10-03:00", "...": "..." }
 }
 ```
 
@@ -577,7 +579,7 @@ Resposta **`201`** com o pagamento aprovado e a reserva **`confirmada`** (CT01):
 
 ```json
 402 { "detail": "O pagamento não foi aprovado e a reserva não foi confirmada. Tente novamente ou use outro método antes do fim do prazo.",
-      "code": "PAGAMENTO_RECUSADO", "motivo": "Pagamento recusado pela operadora (simulação).", "expira_em": "2026-11-27T15:49:55Z" }
+      "code": "PAGAMENTO_RECUSADO", "motivo": "Pagamento recusado pela operadora (simulação).", "expira_em": "2026-11-27T12:49:55-03:00" }
 ```
 
 **Prazo vencido (CT03):** se `expira_em` já passou, a reserva vira `expirada` (na hora, se a rotina automática ainda não tiver passado por ela), o horário volta para a disponibilidade e a resposta é `409 RESERVA_EXPIRADA`. Nada é cobrado. O cliente precisa fazer uma nova reserva.
@@ -593,6 +595,8 @@ Erros:
 | 409 | `RESERVA_CANCELADA` | A reserva foi cancelada | Mostrar `detail` |
 | 409 | `RESERVA_CONCLUIDA` | A reserva já foi concluída | Mostrar `detail` |
 | 422 | `VALIDACAO` | `metodo` ausente ou inválido, ou campo desconhecido (ex.: número de cartão) | Erro no campo |
+
+> **E-mail ao cliente (tarefa 69).** Com o pagamento aprovado (`201`), o cliente recebe a confirmação por e-mail: código, dados da reserva, a regra de cancelamento (até 24 horas antes do início, com a data e a hora limite e o percentual devolvido) e o link da tela de cancelamento. Pagamento recusado não envia e-mail.
 
 ### 6.14 `POST /reservas/{codigo}/cancelamento` ✅ — Cancelar a reserva (cliente, sem login)
 
@@ -616,9 +620,9 @@ Regras:
 
 ```json
 201 { "cancelamento": { "motivo": "Vou viajar", "dentro_regra_24h": true, "percentual_estorno": 100.0,
-                        "valor_estorno": 80.0, "cancelado_em": "2026-11-29T14:41:23.704545Z",
+                        "valor_estorno": 80.0, "cancelado_em": "2026-11-29T11:41:23.704545-03:00",
                         "estornos": [ { "valor": 80.0, "status": "processado", "codigo_transacao": "SIM-CD5F34A5A8824B8D980D",
-                                        "solicitado_em": "2026-11-29T14:41:23Z", "processado_em": "2026-11-29T14:41:23Z" } ] },
+                                        "solicitado_em": "2026-11-29T11:41:23-03:00", "processado_em": "2026-11-29T11:41:23-03:00" } ] },
       "reserva": { "codigo": "MZ-7K4P2QXA", "status": "cancelada", "...": "demais campos como em 6.12" } }
 ```
 
@@ -632,6 +636,19 @@ Erros:
 | 409 | `RESERVA_CONCLUIDA` | A reserva já foi concluída | Mostrar `detail` |
 | 422 | `PRAZO_CANCELAMENTO_EXCEDIDO` | Reserva confirmada a menos de 24 horas do início (CT06); traz `antecedencia_minima_horas` | Mostrar `detail` e esconder o botão de cancelar |
 | 422 | `VALIDACAO` | `email` ausente ou inválido, `motivo` acima de 300 caracteres ou campo desconhecido | Erro no campo |
+
+#### 6.14.1 Link de cancelamento enviado por e-mail (tarefa 69)
+
+Os e-mails ao cliente (6.12 e 6.13) trazem um link para a tela de cancelamento do front-end, no formato:
+
+```
+{FRONTEND_URL}{FRONTEND_ROTA_CANCELAMENTO}?codigo=MZ-7K4P2QXA
+padrão: http://localhost:8080/#/cancelar-reserva?codigo=MZ-7K4P2QXA
+```
+
+- **O front-end precisa ter a rota `/cancelar-reserva`.** O padrão usa `#` porque o Flutter web usa rotas com hash por padrão; se o app passar a usar `usePathUrlStrategy()`, configure `FRONTEND_ROTA_CANCELAMENTO=/cancelar-reserva` no backend. Em produção, `FRONTEND_URL` é o endereço público do front.
+- A tela lê o parâmetro `codigo` da URL e já o deixa preenchido (editável), **pede o e-mail** usado na reserva e o motivo opcional, e chama `POST /reservas/{codigo}/cancelamento` (fluxo 7.12). O e-mail **nunca** vai no link: só o código não basta para cancelar.
+- Aberta sem `codigo`, a tela pede o código e o e-mail.
 
 ### 6.15 `PATCH /quadras/{quadra_id}` ✅ — Editar a quadra (dono da quadra)
 
@@ -802,7 +819,9 @@ Enquanto o pagamento for simulado, a tela pode ter uma opção de demonstração
 ### 7.12 Cancelamento da reserva
 
 ```
-[Reserva] → "Cancelar reserva" → confirmar e-mail (+ motivo opcional) → POST /reservas/{codigo}/cancelamento
+[Link do e-mail: /#/cancelar-reserva?codigo=...] ─┐
+[Reserva] → "Cancelar reserva" ───────────────────┴→ código (preenchido) + e-mail (+ motivo opcional)
+    → POST /reservas/{codigo}/cancelamento
     ├─ 201 → [Reserva cancelada]: valor_estorno e status de cada estorno
     │        ("R$ 80,00 devolvidos", "devolução em processamento" ou "nada foi cobrado")
     ├─ 422 PRAZO_CANCELAMENTO_EXCEDIDO → "Só é possível cancelar até 24 horas antes"
@@ -849,6 +868,8 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.16.0 | 30/11/2026 | Datas e horas dos registros (`criado_em`, `expira_em`, `confirmada_em`, `pago_em`, `cancelado_em`, `solicitado_em`, `processado_em`, `atualizado_em`) passam a sair no horário de Brasília com deslocamento (`-03:00`) em vez de UTC com `Z`. É o mesmo instante; o banco continua em UTC. Convenções (seção 2) e exemplos atualizados. |
+| 0.15.0 | 29/11/2026 | E-mails ao cliente (tarefa 69, adicionada ao cronograma): na criação da reserva (6.12) e no pagamento aprovado (6.13), com o código da reserva, os dados, o prazo ou a regra de cancelamento e o link da tela de cancelamento (6.14.1). Novas configurações `FRONTEND_URL` e `FRONTEND_ROTA_CANCELAMENTO`; o front precisa da rota `/cancelar-reserva`, que lê `codigo` da URL e pede o e-mail. Fluxo 7.12. Nenhum campo da API mudou. |
 | 0.14.0 | 29/11/2026 | Estorno no cancelamento (tarefa 54): `CancelamentoPublico` ganha `estornos` (`valor`, `status`, `codigo_transacao`, `solicitado_em`, `processado_em`), e o pagamento passa a `estornado` ou `estornado_parcialmente`. Estornos pendentes por falha do provedor são reenviados pela rotina periódica. Rótulos de `status_estorno`. Removida dos planejados. |
 | 0.13.0 | 29/11/2026 | Edição da quadra pelo dono (tarefa 68, adicionada ao cronograma): `PATCH /quadras/{quadra_id}` (6.15), parcial, com as regras do cadastro e o campo `ativa` para desativar e reativar a quadra. Fluxo 7.13. |
 | 0.12.0 | 29/11/2026 | Cancelamento da reserva pelo cliente (tarefa 16): `POST /reservas/{codigo}/cancelamento` (6.14), com confirmação do e-mail. Confirmada, só com 24 horas de antecedência (CT05/CT06) e estorno de 100%; aguardando pagamento, a qualquer momento e sem estorno. Libera o horário e avisa o dono por e-mail (CT14). Novo código `PRAZO_CANCELAMENTO_EXCEDIDO`. Fluxo 7.12. |
