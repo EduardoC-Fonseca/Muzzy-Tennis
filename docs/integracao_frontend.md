@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.18.0 · **Última atualização:** 01/12/2026
+**Versão do contrato:** 0.19.0 · **Última atualização:** 01/12/2026
 
 ---
 
@@ -729,6 +729,36 @@ Resposta `200`: página (`itens`, `total`, `pagina`, `por_pagina`, `total_pagina
 | 422 | `PERIODO_INVALIDO` | `data_fim` antes de `data_inicio` | Ajustar o filtro |
 | 422 | `VALIDACAO` | `status` ou data em formato inválido, ou `nome` acima de 120 caracteres | Ajustar o filtro |
 
+### 6.18 `GET /usuarios` ✅ — Listar e pesquisar usuários (administrador)
+
+**Tarefa 19 · RF05 · HU05 · CT15, CT16.** Exige login de **administrador**; dono de quadra recebe `403 ACESSO_NEGADO`. Lista **todos** os usuários da plataforma: administradores, donos de quadra e clientes (que reservaram sem login), ativos e inativos. Ordenada por nome.
+
+Parâmetros de consulta (todos opcionais):
+
+| Parâmetro | Tipo | Descrição |
+|---|---|---|
+| `nome` | texto (até 150) | Parte do nome. Casa por palavras: todas precisam aparecer, sem diferenciar maiúsculas (no MySQL, também sem acentos). Ex.: `?nome=maria` |
+| `email` | texto (até 150) | Parte do e-mail, sem diferenciar maiúsculas. Ex.: `?email=@gmail.com` |
+| `papel` | enum `papel_usuario` | `administrador`, `dono_quadra` ou `cliente` |
+| `status` | booleano | `true`: só ativos; `false`: só inativos. Sem ele, todos |
+| `pagina`, `por_pagina` | inteiros | Paginação, como em `GET /quadras` (padrão 1 e 20; máximo 100) |
+
+`nome` e `email` enviados juntos precisam casar os dois. Para uma caixa de busca única, o front pode enviar o texto em `email` quando ele tiver `@` e em `nome` nos demais casos.
+
+Resposta `200`: página (`itens`, `total`, `pagina`, `por_pagina`, `total_paginas`) de usuários, no mesmo formato de `GET /auth/me` (6.3). Nunca traz a senha.
+
+```json
+200 { "itens": [ { "id": 7, "nome": "Ana Cliente", "email": "ana@exemplo.com", "telefone": "(31) 98888-7777",
+                   "papel": "cliente", "status": true, "criado_em": "2026-11-29T10:12:03-03:00" } ],
+      "total": 1, "pagina": 1, "por_pagina": 20, "total_paginas": 1 }
+```
+
+| HTTP | `code` | Quando | Na tela |
+|---|---|---|---|
+| 401 | `NAO_AUTENTICADO` | Sem token | Ir para o login |
+| 403 | `ACESSO_NEGADO` | Não é administrador | Mostrar `detail` |
+| 422 | `VALIDACAO` | `papel` ou `status` inválido, paginação fora dos limites ou texto acima de 150 caracteres | Ajustar o filtro |
+
 ## 7. Fluxos das telas
 
 ### 7.1 Cadastro de quadra (tarefas 32 e 51 do front-end)
@@ -920,6 +950,18 @@ O formulário é o mesmo do cadastro (7.2), mais um interruptor **"Quadra ativa"
     → filtros de status e período; paginação por `pagina`
 ```
 
+### 7.16 Gerenciamento de usuários (área do administrador)
+
+```
+[Área do administrador] → "Usuários" → GET /usuarios
+    → tabela: nome, e-mail, papel, status (ativo/inativo)
+    → busca por nome e/ou e-mail → GET /usuarios?nome={texto}&email={texto}
+    → filtros de papel e status; paginação por `pagina`
+    └─ 403 ACESSO_NEGADO → a conta logada não é de administrador
+```
+
+A desativação e a reativação de usuários (tarefa 21) ainda estão planejadas (seção 8).
+
 ### 7.10 Mapeamento de campos — formulário da reserva
 
 | Campo na tela (sugestão) | Widget sugerido | Campo da API |
@@ -937,13 +979,14 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Tarefa (EAP) | Funcionalidade | Endpoint previsto |
 |---|---|---|
-| 19, 21, 55 | Gestão de usuários (admin) | `GET /usuarios`, `PATCH /usuarios/{id}/status` |
+| 21, 55 | Desativação e reativação de usuários (admin) | `PATCH /usuarios/{id}/status` |
 | 24, 25 | Avaliações | `POST /reservas/{codigo}/avaliacao`, `GET /quadras/{id}/avaliacoes` |
 
 ## Histórico de alterações
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.19.0 | 01/12/2026 | Listagem e pesquisa de usuários (tarefa 19): `GET /usuarios` (6.18), só para o administrador, com pesquisa por `nome` e `email`, filtros de `papel` e `status` e paginação. Fluxo 7.16. Tarefa 19 retirada dos planejados. |
 | 0.18.0 | 01/12/2026 | **Mudanças incompatíveis:** o cancelamento (6.14) não pede mais o e-mail: basta o código, e o corpo (só `motivo`) é opcional; enviar `email` agora dá `422 VALIDACAO`. A tela de cancelamento (6.14.1, 7.12) não pede mais o e-mail. Removida a rota `GET /quadras/{quadra_id}/reservas`; em `GET /quadras/minhas/reservas` (6.17), novo filtro `nome`, pelo nome da quadra. |
 | 0.17.0 | 30/11/2026 | Consulta das reservas (tarefas 18 e 49): `GET /reservas/{codigo}` (6.16), pública, com pagamentos, cancelamento, `cancelamento_permitido` e `cancelamento_ate`; `GET /quadras/minhas/reservas` e `GET /quadras/{quadra_id}/reservas` (6.17), do dono, com filtros de status e período e paginação. `PERIODO_INVALIDO` também na listagem de reservas. Fluxos 7.14 e 7.15. Removidas dos planejados. |
 | 0.16.0 | 30/11/2026 | Datas e horas dos registros (`criado_em`, `expira_em`, `confirmada_em`, `pago_em`, `cancelado_em`, `solicitado_em`, `processado_em`, `atualizado_em`) passam a sair no horário de Brasília com deslocamento (`-03:00`) em vez de UTC com `Z`. É o mesmo instante; o banco continua em UTC. Convenções (seção 2) e exemplos atualizados. |

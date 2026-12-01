@@ -55,9 +55,9 @@
 | 53 | Implementar expiração automática da reserva após uma hora sem pagamento e liberação do horário | 12/11 | 12/11 | 15 | ✅ |
 | 16 | Implementar cancelamento da reserva e aplicação da regra de 24 horas | 12/11 | 13/11 | 15 | ✅ |
 | 54 | Implementar controle de estorno conforme as regras de cancelamento | 16/11 | 16/11 | 16 | ✅ |
-| 18 | Implementar consulta das reservas pelo dono da quadra e pelo cliente (novo) | 11/11 | 13/11 | 14 | ✅ `GET /quadras/minhas/reservas`, `GET /quadras/{id}/reservas`, `GET /reservas/{codigo}` |
+| 18 | Implementar consulta das reservas pelo dono da quadra e pelo cliente (novo) | 11/11 | 13/11 | 14 | ✅ `GET /quadras/minhas/reservas` (com filtro pelo nome da quadra), `GET /reservas/{codigo}` |
 | 49 | Implementar consulta das reservas pelo código da reserva | 03/11 | 03/11 | 47 | ✅ `GET /reservas/{codigo}` (junto com a tarefa 18) |
-| 19 | Implementar listagem e pesquisa de usuários, retornando nome, e-mail, papel e status | 03/11 | 03/11 | 47 | ⬜ |
+| 19 | Implementar listagem e pesquisa de usuários, retornando nome, e-mail, papel e status | 03/11 | 03/11 | 47 | ✅ `GET /usuarios` (só administrador) |
 | 21 | Implementar desativação e reativação de usuários, incluindo bloqueio de acesso para usuários inativos | 04/11 | 05/11 | 19 | ⬜ |
 | 55 | Implementar controle de acesso para restringir o gerenciamento de usuários ao administrador | 04/11 | 04/11 | 19 | ⬜ |
 | 24 | Implementar criação da avaliação vinculada à reserva e à quadra, incluindo validação da reserva concluída, nota de 1 a 5 estrelas e comentário de até 300 caracteres | 11/11 | 12/11 | 14 | ⬜ |
