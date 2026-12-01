@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.16.0 · **Última atualização:** 29/11/2026
+**Versão do contrato:** 0.17.0 · **Última atualização:** 29/11/2026
 
 ---
 
@@ -127,7 +127,7 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | 403 | `CLIENTE_INATIVO` | Reserva com o e-mail de um cliente desativado | Mensagem `detail` |
 | 409 | `RESERVA_CONFLITO` | Duas primeiras reservas simultâneas com o mesmo e-mail novo (raro) | Repetir o envio |
 | 402 | `PAGAMENTO_RECUSADO` | Pagamento não aprovado (CT13, ver 6.13) | Mostrar `detail` e oferecer nova tentativa |
-| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente; no cancelamento, também e-mail diferente do da reserva | Pedir para conferir o código e o e-mail |
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente (consulta, pagamento e cancelamento); no cancelamento, também e-mail diferente do da reserva | Pedir para conferir o código e o e-mail |
 | 409 | `RESERVA_EXPIRADA` | Prazo para pagar terminou (CT03); o horário foi liberado | Reservar de novo |
 | 409 | `RESERVA_JA_CONFIRMADA` | Pagamento de uma reserva já paga | Mostrar a reserva confirmada |
 | 409 | `RESERVA_CANCELADA` / `RESERVA_CONCLUIDA` | Pagamento ou cancelamento de reserva já cancelada ou concluída | Mostrar `detail` |
@@ -135,7 +135,7 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | 409 | `HORARIO_COM_HISTORICO` | Remover um horário que já teve reservas (canceladas ou expiradas) | Sugerir bloquear o horário |
 | 409 | `HORARIO_JA_CADASTRADO` | Geração simultânea criou o mesmo horário (raro) | Repetir a operação |
 | 422 | `PERIODO_SEM_DATAS` | Nenhuma data do período cai nos dias da semana escolhidos | Mensagem no formulário |
-| 422 | `PERIODO_INVALIDO` | Na listagem, `data_fim` antes de `data_inicio` ou período acima de 92 dias | Ajustar o filtro |
+| 422 | `PERIODO_INVALIDO` | Na listagem de horários ou de reservas, `data_fim` antes de `data_inicio` (nos horários, também período acima de 92 dias) | Ajustar o filtro |
 | 404 | `FOTO_NAO_ENCONTRADA` | Foto inexistente ou de outra quadra | — |
 | 409 | `EMAIL_JA_CADASTRADO` | Cadastro de dono com e-mail já usado por outra conta (ver 6.4) | Erro no campo e-mail, com link para o login |
 | 422 | `VALIDACAO` | Campos inválidos ou ausentes (ver 4.1) | Erro em cada campo |
@@ -673,6 +673,64 @@ Erros:
 | 404 | `QUADRA_NAO_ENCONTRADA` | Quadra inexistente | — |
 | 422 | `VALIDACAO` | Campo inválido, `null` onde não é permitido, campo desconhecido ou corpo vazio | Erro em cada campo |
 
+### 6.16 `GET /reservas/{codigo}` ✅ — Consultar a reserva pelo código (cliente, sem login)
+
+Público: não exige login nem e-mail. O cliente consulta pelo `codigo` recebido por e-mail (tarefa 69), sem diferenciar maiúsculas. Atende às tarefas 18 (consulta pelo cliente) e 49 (consulta pelo código).
+
+Resposta `200`: os campos de `ReservaPublica` (6.12) e mais:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `pagamentos` | lista de `PagamentoPublico` (6.13) | Tentativas de pagamento, da mais antiga para a mais nova (inclui as recusadas) |
+| `cancelamento` | `CancelamentoPublico` (6.14) ou `null` | Preenchido se a reserva foi cancelada pelo cliente ou expirou (neste caso, `motivo` explica a expiração e não há estorno) |
+| `cancelamento_permitido` | boolean | Se o botão "Cancelar reserva" deve aparecer: `true` para reserva aguardando pagamento dentro do prazo ou confirmada com pelo menos 24 horas de antecedência. É a mesma regra de `POST /reservas/{codigo}/cancelamento` |
+| `cancelamento_ate` | data e hora (`-03:00`) ou `null` | Só em reserva confirmada: até quando ela pode ser cancelada com estorno (início do horário menos 24 horas) |
+
+```json
+{
+  "codigo": "MZ-7K4P2QXA", "status": "confirmada", "quantidade_jogadores": 2, "valor_total": 80.0,
+  "observacoes": null, "expira_em": "2026-12-01T13:49:55-03:00", "confirmada_em": "2026-12-01T13:02:10-03:00",
+  "criado_em": "2026-12-01T12:49:55-03:00",
+  "quadra": { "id": 1, "nome": "Quadra Central", "...": "..." },
+  "horario": { "id": 42, "data": "2026-12-05", "hora_inicio": "10:00", "hora_fim": "11:00" },
+  "cliente": { "nome": "Ana Cliente", "email": "ana@muzzi.local", "telefone": null },
+  "pagamentos": [ { "codigo_transacao": "SIM-5F1A...", "metodo": "pix", "valor": 80.0, "status": "pago",
+                    "pago_em": "2026-12-01T13:02:10-03:00", "criado_em": "2026-12-01T13:02:10-03:00" } ],
+  "cancelamento": null,
+  "cancelamento_permitido": true,
+  "cancelamento_ate": "2026-12-04T10:00:00-03:00"
+}
+```
+
+- Se o prazo de pagamento já venceu e a rotina de expiração ainda não passou, a consulta já expira a reserva: ela aparece `expirada` e o horário é liberado.
+- Erro: `404 RESERVA_NAO_ENCONTRADA` (código inexistente).
+
+### 6.17 Reservas das quadras do dono ✅ — `GET /quadras/minhas/reservas` e `GET /quadras/{quadra_id}/reservas`
+
+Exigem login de **dono de quadra** (administrador recebe `403`). Atendem à tarefa 18 (RF04, HU04): o dono vê os dados dos clientes que reservaram, com a data e o horário.
+
+- `GET /quadras/minhas/reservas`: reservas de **todas** as quadras do dono.
+- `GET /quadras/{quadra_id}/reservas`: reservas de **uma** quadra do dono.
+
+Parâmetros de consulta (todos opcionais):
+
+| Parâmetro | Tipo | Descrição |
+|---|---|---|
+| `status` | enum `status_reserva`, repetível | Ex.: `?status=confirmada&status=aguardando_pagamento`. Sem ele, todos os status |
+| `data_inicio` | data `AAAA-MM-DD` | Horários a partir desta data. Para ver só as próximas reservas, envie a data de hoje |
+| `data_fim` | data `AAAA-MM-DD` | Horários até esta data (inclusive) |
+| `pagina`, `por_pagina` | inteiros | Paginação, como em `GET /quadras` (padrão 1 e 20; máximo 100) |
+
+Resposta `200`: página (`itens`, `total`, `pagina`, `por_pagina`, `total_paginas`) de `ReservaPublica` (6.12), com `cliente` (nome, e-mail e telefone), `quadra` e `horario`, ordenada pela data e hora do horário.
+
+| HTTP | `code` | Quando | Na tela |
+|---|---|---|---|
+| 401 | `NAO_AUTENTICADO` | Sem token | Ir para o login |
+| 403 | `ACESSO_NEGADO` | Não é dono de quadra, ou a quadra é de outro dono | Mostrar `detail` |
+| 404 | `QUADRA_NAO_ENCONTRADA` | Quadra inexistente (só na rota com `quadra_id`) | — |
+| 422 | `PERIODO_INVALIDO` | `data_fim` antes de `data_inicio` | Ajustar o filtro |
+| 422 | `VALIDACAO` | `status` ou data em formato inválido | Ajustar o filtro |
+
 ## 7. Fluxos das telas
 
 ### 7.1 Cadastro de quadra (tarefas 32 e 51 do front-end)
@@ -843,6 +901,27 @@ Para uma reserva confirmada, a tela pode esconder ou desabilitar o botão quando
 
 O formulário é o mesmo do cadastro (7.2), mais um interruptor **"Quadra ativa"** (`ativa`). Ao desativar, vale confirmar: a quadra deixa de aparecer para os clientes.
 
+### 7.14 Consulta da reserva pelo cliente (tarefas 29 e 59 do front-end)
+
+```
+[Link ou tela "Minha reserva"] → código → GET /reservas/{codigo}
+    ├─ 200 → [Reserva]: status, quadra, data e hora, valor, pagamentos
+    │        ├─ cancelamento_permitido = true → botão "Cancelar reserva" (fluxo 7.12)
+    │        │     confirmada: "Cancele até {cancelamento_ate} para receber {percentual}% de volta"
+    │        ├─ aguardando_pagamento → botão "Pagar" (fluxo 7.11) até expira_em
+    │        └─ cancelada/expirada → mostrar cancelamento.valor_estorno e o status dos estornos
+    └─ 404 RESERVA_NAO_ENCONTRADA → "Confira o código"
+```
+
+### 7.15 Reservas do dono (tarefas 34 e 61 do front-end)
+
+```
+[Área do dono] → "Reservas" → GET /quadras/minhas/reservas?data_inicio={hoje}
+    → lista: data, horário, quadra, cliente (nome, e-mail, telefone), jogadores, status
+    → filtro por quadra → GET /quadras/{quadra_id}/reservas
+    → filtros de status e período; paginação por `pagina`
+```
+
 ### 7.10 Mapeamento de campos — formulário da reserva
 
 | Campo na tela (sugestão) | Widget sugerido | Campo da API |
@@ -860,7 +939,6 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Tarefa (EAP) | Funcionalidade | Endpoint previsto |
 |---|---|---|
-| 18, 49 | Consulta de reservas | `GET /reservas/{codigo}`, `GET /quadras/{id}/reservas` |
 | 19, 21, 55 | Gestão de usuários (admin) | `GET /usuarios`, `PATCH /usuarios/{id}/status` |
 | 24, 25 | Avaliações | `POST /reservas/{codigo}/avaliacao`, `GET /quadras/{id}/avaliacoes` |
 
@@ -868,6 +946,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.17.0 | 30/11/2026 | Consulta das reservas (tarefas 18 e 49): `GET /reservas/{codigo}` (6.16), pública, com pagamentos, cancelamento, `cancelamento_permitido` e `cancelamento_ate`; `GET /quadras/minhas/reservas` e `GET /quadras/{quadra_id}/reservas` (6.17), do dono, com filtros de status e período e paginação. `PERIODO_INVALIDO` também na listagem de reservas. Fluxos 7.14 e 7.15. Removidas dos planejados. |
 | 0.16.0 | 30/11/2026 | Datas e horas dos registros (`criado_em`, `expira_em`, `confirmada_em`, `pago_em`, `cancelado_em`, `solicitado_em`, `processado_em`, `atualizado_em`) passam a sair no horário de Brasília com deslocamento (`-03:00`) em vez de UTC com `Z`. É o mesmo instante; o banco continua em UTC. Convenções (seção 2) e exemplos atualizados. |
 | 0.15.0 | 29/11/2026 | E-mails ao cliente (tarefa 69, adicionada ao cronograma): na criação da reserva (6.12) e no pagamento aprovado (6.13), com o código da reserva, os dados, o prazo ou a regra de cancelamento e o link da tela de cancelamento (6.14.1). Novas configurações `FRONTEND_URL` e `FRONTEND_ROTA_CANCELAMENTO`; o front precisa da rota `/cancelar-reserva`, que lê `codigo` da URL e pede o e-mail. Fluxo 7.12. Nenhum campo da API mudou. |
 | 0.14.0 | 29/11/2026 | Estorno no cancelamento (tarefa 54): `CancelamentoPublico` ganha `estornos` (`valor`, `status`, `codigo_transacao`, `solicitado_em`, `processado_em`), e o pagamento passa a `estornado` ou `estornado_parcialmente`. Estornos pendentes por falha do provedor são reenviados pela rotina periódica. Rótulos de `status_estorno`. Removida dos planejados. |
