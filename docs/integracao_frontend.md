@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.17.0 · **Última atualização:** 29/11/2026
+**Versão do contrato:** 0.18.0 · **Última atualização:** 01/12/2026
 
 ---
 
@@ -127,7 +127,7 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | 403 | `CLIENTE_INATIVO` | Reserva com o e-mail de um cliente desativado | Mensagem `detail` |
 | 409 | `RESERVA_CONFLITO` | Duas primeiras reservas simultâneas com o mesmo e-mail novo (raro) | Repetir o envio |
 | 402 | `PAGAMENTO_RECUSADO` | Pagamento não aprovado (CT13, ver 6.13) | Mostrar `detail` e oferecer nova tentativa |
-| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente (consulta, pagamento e cancelamento); no cancelamento, também e-mail diferente do da reserva | Pedir para conferir o código e o e-mail |
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente (consulta, pagamento e cancelamento) | Pedir para conferir o código |
 | 409 | `RESERVA_EXPIRADA` | Prazo para pagar terminou (CT03); o horário foi liberado | Reservar de novo |
 | 409 | `RESERVA_JA_CONFIRMADA` | Pagamento de uma reserva já paga | Mostrar a reserva confirmada |
 | 409 | `RESERVA_CANCELADA` / `RESERVA_CONCLUIDA` | Pagamento ou cancelamento de reserva já cancelada ou concluída | Mostrar `detail` |
@@ -600,11 +600,10 @@ Erros:
 
 ### 6.14 `POST /reservas/{codigo}/cancelamento` ✅ — Cancelar a reserva (cliente, sem login)
 
-Público. O cliente cancela pelo `codigo` da reserva e **confirma o e-mail** usado nela: só o código não basta (HU02). Corpo JSON:
+Público. O cliente cancela **só com o `codigo`** da reserva (HU02), sem login e sem e-mail. O corpo JSON é **opcional** (pode ir vazio, `{}` ou ausente):
 
 | Campo | Tipo | Obrigatório | Observação |
 |---|---|---|---|
-| `email` | texto | sim | O mesmo e-mail da reserva (sem diferenciar maiúsculas) |
 | `motivo` | texto | não | Até 300 caracteres; vai no aviso ao dono |
 
 Regras:
@@ -630,12 +629,12 @@ Erros:
 
 | HTTP | `code` | Quando | Na tela |
 |---|---|---|---|
-| 404 | `RESERVA_NAO_ENCONTRADA` | Código inexistente ou e-mail diferente do da reserva | Pedir para conferir o código e o e-mail |
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código inexistente | Pedir para conferir o código |
 | 409 | `RESERVA_CANCELADA` | A reserva já foi cancelada | Mostrar `detail` |
 | 409 | `RESERVA_EXPIRADA` | Reserva não paga cujo prazo terminou (CT03) | Mostrar `detail` |
 | 409 | `RESERVA_CONCLUIDA` | A reserva já foi concluída | Mostrar `detail` |
 | 422 | `PRAZO_CANCELAMENTO_EXCEDIDO` | Reserva confirmada a menos de 24 horas do início (CT06); traz `antecedencia_minima_horas` | Mostrar `detail` e esconder o botão de cancelar |
-| 422 | `VALIDACAO` | `email` ausente ou inválido, `motivo` acima de 300 caracteres ou campo desconhecido | Erro no campo |
+| 422 | `VALIDACAO` | `motivo` acima de 300 caracteres ou campo desconhecido (inclusive `email`, que não é mais aceito) | Erro no campo |
 
 #### 6.14.1 Link de cancelamento enviado por e-mail (tarefa 69)
 
@@ -647,8 +646,8 @@ padrão: http://localhost:8080/#/cancelar-reserva?codigo=MZ-7K4P2QXA
 ```
 
 - **O front-end precisa ter a rota `/cancelar-reserva`.** O padrão usa `#` porque o Flutter web usa rotas com hash por padrão; se o app passar a usar `usePathUrlStrategy()`, configure `FRONTEND_ROTA_CANCELAMENTO=/cancelar-reserva` no backend. Em produção, `FRONTEND_URL` é o endereço público do front.
-- A tela lê o parâmetro `codigo` da URL e já o deixa preenchido (editável), **pede o e-mail** usado na reserva e o motivo opcional, e chama `POST /reservas/{codigo}/cancelamento` (fluxo 7.12). O e-mail **nunca** vai no link: só o código não basta para cancelar.
-- Aberta sem `codigo`, a tela pede o código e o e-mail.
+- A tela lê o parâmetro `codigo` da URL e já o deixa preenchido (editável), pede o motivo opcional e uma confirmação ("Cancelar mesmo?"), e chama `POST /reservas/{codigo}/cancelamento` (fluxo 7.12). Vale mostrar antes os dados da reserva com `GET /reservas/{codigo}` (6.16).
+- Aberta sem `codigo`, a tela pede o código.
 
 ### 6.15 `PATCH /quadras/{quadra_id}` ✅ — Editar a quadra (dono da quadra)
 
@@ -705,17 +704,17 @@ Resposta `200`: os campos de `ReservaPublica` (6.12) e mais:
 - Se o prazo de pagamento já venceu e a rotina de expiração ainda não passou, a consulta já expira a reserva: ela aparece `expirada` e o horário é liberado.
 - Erro: `404 RESERVA_NAO_ENCONTRADA` (código inexistente).
 
-### 6.17 Reservas das quadras do dono ✅ — `GET /quadras/minhas/reservas` e `GET /quadras/{quadra_id}/reservas`
+### 6.17 Reservas das quadras do dono ✅ — `GET /quadras/minhas/reservas`
 
 Exigem login de **dono de quadra** (administrador recebe `403`). Atendem à tarefa 18 (RF04, HU04): o dono vê os dados dos clientes que reservaram, com a data e o horário.
 
-- `GET /quadras/minhas/reservas`: reservas de **todas** as quadras do dono.
-- `GET /quadras/{quadra_id}/reservas`: reservas de **uma** quadra do dono.
+Traz as reservas de **todas** as quadras do dono; para ver as de uma quadra, use o filtro `nome`.
 
 Parâmetros de consulta (todos opcionais):
 
 | Parâmetro | Tipo | Descrição |
 |---|---|---|
+| `nome` | texto (até 120) | Parte do nome da quadra. Casa por palavras: todas precisam aparecer, sem diferenciar maiúsculas (no MySQL, também sem acentos). Ex.: `?nome=central` |
 | `status` | enum `status_reserva`, repetível | Ex.: `?status=confirmada&status=aguardando_pagamento`. Sem ele, todos os status |
 | `data_inicio` | data `AAAA-MM-DD` | Horários a partir desta data. Para ver só as próximas reservas, envie a data de hoje |
 | `data_fim` | data `AAAA-MM-DD` | Horários até esta data (inclusive) |
@@ -726,10 +725,9 @@ Resposta `200`: página (`itens`, `total`, `pagina`, `por_pagina`, `total_pagina
 | HTTP | `code` | Quando | Na tela |
 |---|---|---|---|
 | 401 | `NAO_AUTENTICADO` | Sem token | Ir para o login |
-| 403 | `ACESSO_NEGADO` | Não é dono de quadra, ou a quadra é de outro dono | Mostrar `detail` |
-| 404 | `QUADRA_NAO_ENCONTRADA` | Quadra inexistente (só na rota com `quadra_id`) | — |
+| 403 | `ACESSO_NEGADO` | Não é dono de quadra (inclusive o administrador) | Mostrar `detail` |
 | 422 | `PERIODO_INVALIDO` | `data_fim` antes de `data_inicio` | Ajustar o filtro |
-| 422 | `VALIDACAO` | `status` ou data em formato inválido | Ajustar o filtro |
+| 422 | `VALIDACAO` | `status` ou data em formato inválido, ou `nome` acima de 120 caracteres | Ajustar o filtro |
 
 ## 7. Fluxos das telas
 
@@ -878,12 +876,12 @@ Enquanto o pagamento for simulado, a tela pode ter uma opção de demonstração
 
 ```
 [Link do e-mail: /#/cancelar-reserva?codigo=...] ─┐
-[Reserva] → "Cancelar reserva" ───────────────────┴→ código (preenchido) + e-mail (+ motivo opcional)
+[Reserva] → "Cancelar reserva" ───────────────────┴→ código (preenchido) (+ motivo opcional) → confirmar
     → POST /reservas/{codigo}/cancelamento
     ├─ 201 → [Reserva cancelada]: valor_estorno e status de cada estorno
     │        ("R$ 80,00 devolvidos", "devolução em processamento" ou "nada foi cobrado")
     ├─ 422 PRAZO_CANCELAMENTO_EXCEDIDO → "Só é possível cancelar até 24 horas antes"
-    ├─ 404 RESERVA_NAO_ENCONTRADA → "Confira o código e o e-mail"
+    ├─ 404 RESERVA_NAO_ENCONTRADA → "Confira o código"
     └─ 409 RESERVA_CANCELADA / RESERVA_EXPIRADA / RESERVA_CONCLUIDA → mostrar `detail`
 ```
 
@@ -918,7 +916,7 @@ O formulário é o mesmo do cadastro (7.2), mais um interruptor **"Quadra ativa"
 ```
 [Área do dono] → "Reservas" → GET /quadras/minhas/reservas?data_inicio={hoje}
     → lista: data, horário, quadra, cliente (nome, e-mail, telefone), jogadores, status
-    → filtro por quadra → GET /quadras/{quadra_id}/reservas
+    → busca pelo nome da quadra → GET /quadras/minhas/reservas?nome={texto}
     → filtros de status e período; paginação por `pagina`
 ```
 
@@ -946,6 +944,7 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.18.0 | 01/12/2026 | **Mudanças incompatíveis:** o cancelamento (6.14) não pede mais o e-mail: basta o código, e o corpo (só `motivo`) é opcional; enviar `email` agora dá `422 VALIDACAO`. A tela de cancelamento (6.14.1, 7.12) não pede mais o e-mail. Removida a rota `GET /quadras/{quadra_id}/reservas`; em `GET /quadras/minhas/reservas` (6.17), novo filtro `nome`, pelo nome da quadra. |
 | 0.17.0 | 30/11/2026 | Consulta das reservas (tarefas 18 e 49): `GET /reservas/{codigo}` (6.16), pública, com pagamentos, cancelamento, `cancelamento_permitido` e `cancelamento_ate`; `GET /quadras/minhas/reservas` e `GET /quadras/{quadra_id}/reservas` (6.17), do dono, com filtros de status e período e paginação. `PERIODO_INVALIDO` também na listagem de reservas. Fluxos 7.14 e 7.15. Removidas dos planejados. |
 | 0.16.0 | 30/11/2026 | Datas e horas dos registros (`criado_em`, `expira_em`, `confirmada_em`, `pago_em`, `cancelado_em`, `solicitado_em`, `processado_em`, `atualizado_em`) passam a sair no horário de Brasília com deslocamento (`-03:00`) em vez de UTC com `Z`. É o mesmo instante; o banco continua em UTC. Convenções (seção 2) e exemplos atualizados. |
 | 0.15.0 | 29/11/2026 | E-mails ao cliente (tarefa 69, adicionada ao cronograma): na criação da reserva (6.12) e no pagamento aprovado (6.13), com o código da reserva, os dados, o prazo ou a regra de cancelamento e o link da tela de cancelamento (6.14.1). Novas configurações `FRONTEND_URL` e `FRONTEND_ROTA_CANCELAMENTO`; o front precisa da rota `/cancelar-reserva`, que lê `codigo` da URL e pede o e-mail. Fluxo 7.12. Nenhum campo da API mudou. |
