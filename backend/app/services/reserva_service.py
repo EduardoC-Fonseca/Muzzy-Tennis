@@ -49,6 +49,7 @@ from app.schemas.common import DataHora
 from app.schemas.reserva import CancelamentoCriar, PagamentoCriar, ReservaCriar
 from app.services import estorno_service, horario_service
 from app.services.provedor_pagamento import obter_provedor
+from app.services.quadra_service import escapar_like
 
 # Reservas que ocupam o horário e contam no limite diário do cliente.
 STATUS_ATIVOS = (
@@ -417,20 +418,21 @@ def listar_reservas_do_dono(
     *,
     pagina: int,
     por_pagina: int,
-    quadra_id: int | None = None,
+    nome_quadra: str | None = None,
     status: list[StatusReserva] | None = None,
     data_inicio: date | None = None,
     data_fim: date | None = None,
 ) -> tuple[list[Reserva], int]:
-    """Reservas das quadras do dono (todas ou só a ``quadra_id``), ordenadas pela data e hora do
-    horário. ``data_inicio`` e ``data_fim`` filtram pela data do horário (inclusive)."""
+    """Reservas das quadras do dono, ordenadas pela data e hora do horário. ``nome_quadra`` casa
+    por palavras (todas precisam aparecer no nome da quadra, sem diferenciar maiúsculas).
+    ``data_inicio`` e ``data_fim`` filtram pela data do horário (inclusive)."""
     if data_inicio and data_fim and data_inicio > data_fim:
         raise RegraNegocioError(
             "A data inicial deve ser anterior ou igual à data final.", code="PERIODO_INVALIDO"
         )
     filtros = [Quadra.dono_id == dono.id]
-    if quadra_id is not None:
-        filtros.append(Reserva.quadra_id == quadra_id)
+    for palavra in (nome_quadra or "").split():
+        filtros.append(Quadra.nome.ilike(f"%{escapar_like(palavra)}%", escape="\\"))
     if status:
         filtros.append(Reserva.status.in_(status))
     if data_inicio:

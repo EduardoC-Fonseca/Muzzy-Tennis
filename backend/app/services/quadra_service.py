@@ -59,17 +59,11 @@ def obter_quadra_para_gerenciar(db: Session, quadra_id: int, usuario: Usuario) -
     return quadra
 
 
-def obter_quadra_do_dono(
-    db: Session,
-    quadra_id: int,
-    dono: Usuario,
-    mensagem: str = "Você não pode alterar uma quadra de outro proprietário.",
-) -> Quadra:
-    """Quadra que só o próprio dono pode editar (tarefa 68) ou cujas reservas só ele pode
-    consultar (tarefa 18)."""
+def obter_quadra_do_dono(db: Session, quadra_id: int, dono: Usuario) -> Quadra:
+    """Quadra que só o próprio dono pode editar (tarefa 68)."""
     quadra = obter_quadra(db, quadra_id)
     if quadra.dono_id != dono.id:
-        raise AcessoNegadoError(mensagem)
+        raise AcessoNegadoError("Você não pode alterar uma quadra de outro proprietário.")
     return quadra
 
 
@@ -197,7 +191,7 @@ def remover_foto(db: Session, quadra: Quadra, foto_id: int) -> None:
 # --- Consulta (tarefa 13) ----------------------------------------------------------------
 
 
-def _escapar_like(texto: str) -> str:
+def escapar_like(texto: str) -> str:
     return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
@@ -228,7 +222,7 @@ def listar_quadras(
     else:
         filtros.append(Quadra.dono_id == dono_id)
     for palavra in (cidade or "").split():
-        filtros.append(Quadra.cidade.ilike(f"%{_escapar_like(palavra)}%", escape="\\"))
+        filtros.append(Quadra.cidade.ilike(f"%{escapar_like(palavra)}%", escape="\\"))
     if tipo_piso is not None:
         filtros.append(Quadra.tipo_piso == tipo_piso)
     if coberta is not None:
