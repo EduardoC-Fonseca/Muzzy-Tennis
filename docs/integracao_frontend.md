@@ -6,7 +6,7 @@ Contrato da API REST consumida pelo front-end Flutter: convenções, autenticaç
 >
 > A referência executável é o OpenAPI gerado pela API (`/docs` e `/openapi.json`). Se houver divergência entre ele e este documento, o código vale e o documento deve ser corrigido.
 
-**Versão do contrato:** 0.20.0 · **Última atualização:** 01/12/2026
+**Versão do contrato:** 0.21.0 · **Última atualização:** 01/12/2026
 
 ---
 
@@ -124,14 +124,16 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | 409 | `HORARIO_INDISPONIVEL` | Reserva de um horário que outro cliente reservou ou que o dono bloqueou (CT02, ver 6.12) | Recarregar a disponibilidade e pedir outro horário |
 | 422 | `LIMITE_JOGADORES_EXCEDIDO` | Reserva acima do limite de jogadores da quadra; traz `limite_jogadores` (CT04) | Erro no campo, com o máximo |
 | 422 | `LIMITE_RESERVAS_DIA` | Cliente com 2 reservas ativas na mesma data; traz `limite` | Mensagem `detail` |
-| 403 | `CLIENTE_INATIVO` | Reserva ou pagamento com o e-mail de um cliente desativado | Mensagem `detail` |
+| 403 | `CLIENTE_INATIVO` | Reserva, pagamento ou avaliação com o e-mail de um cliente desativado | Mensagem `detail` |
 | 409 | `RESERVA_CONFLITO` | Duas primeiras reservas simultâneas com o mesmo e-mail novo (raro) | Repetir o envio |
 | 402 | `PAGAMENTO_RECUSADO` | Pagamento não aprovado (CT13, ver 6.13) | Mostrar `detail` e oferecer nova tentativa |
-| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente (consulta, pagamento e cancelamento) | Pedir para conferir o código |
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código de reserva inexistente (consulta, pagamento, cancelamento e avaliação) | Pedir para conferir o código |
 | 409 | `RESERVA_EXPIRADA` | Prazo para pagar terminou (CT03); o horário foi liberado | Reservar de novo |
 | 409 | `RESERVA_JA_CONFIRMADA` | Pagamento de uma reserva já paga | Mostrar a reserva confirmada |
 | 409 | `RESERVA_CANCELADA` / `RESERVA_CONCLUIDA` | Pagamento ou cancelamento de reserva já cancelada ou concluída | Mostrar `detail` |
 | 422 | `PRAZO_CANCELAMENTO_EXCEDIDO` | Cancelamento de reserva confirmada a menos de 24 horas do início (CT06, ver 6.14); traz `antecedencia_minima_horas` | Mostrar `detail` |
+| 422 | `AVALIACAO_NAO_PERMITIDA` | Avaliação de reserva que não está concluída (CT20, ver 6.20); traz `status_reserva` | Mostrar `detail`: só quem usou a quadra avalia |
+| 409 | `AVALIACAO_JA_REALIZADA` | A reserva já foi avaliada (uma avaliação por reserva) | Mostrar a avaliação já feita (`GET /reservas/{codigo}`) |
 | 409 | `HORARIO_COM_HISTORICO` | Remover um horário que já teve reservas (canceladas ou expiradas) | Sugerir bloquear o horário |
 | 409 | `HORARIO_JA_CADASTRADO` | Geração simultânea criou o mesmo horário (raro) | Repetir a operação |
 | 422 | `PERIODO_SEM_DATAS` | Nenhuma data do período cai nos dias da semana escolhidos | Mensagem no formulário |
@@ -150,7 +152,7 @@ Sugestão: converter `erros` num `Map<String, String>` e usar como `errorText` d
 | `papel_usuario` | `cliente`, `dono_quadra`, `administrador` | Cliente, Dono de quadra, Administrador |
 | `tipo_piso` | `saibro`, `rapida`, `grama`, `sintetico` | Saibro, Rápida, Grama, Sintética |
 | `status_horario` | `disponivel`, `reservado`, `bloqueado` | Disponível, Reservado, Bloqueado |
-| `status_reserva` | `aguardando_pagamento`, `confirmada`, `cancelada`, `expirada`, `concluida` | Aguardando pagamento, Confirmada, Cancelada, Expirada, Concluída |
+| `status_reserva` | `aguardando_pagamento`, `confirmada`, `cancelada`, `expirada`, `concluida` | Aguardando pagamento, Confirmada, Cancelada, Expirada, Concluída (a confirmada vira `concluida` quando o horário termina; ver 6.20) |
 | `status_pagamento` | `pendente`, `pago`, `falhou`, `estornado`, `estornado_parcialmente` | Pendente, Pago, Recusado, Estornado, Estornado parcialmente |
 | `metodo_pagamento` | `pix`, `cartao_credito`, `cartao_debito` | Pix, Cartão de crédito, Cartão de débito |
 | `status_estorno` | `pendente`, `processado`, `recusado` | Em processamento, Devolvido, Não devolvido |
@@ -388,7 +390,7 @@ Público. Devolve a quadra completa no mesmo formato do `201` de `POST /quadras`
 
 Erros: `404 QUADRA_NAO_ENCONTRADA`, `401 NAO_AUTENTICADO` (token inválido), `422 VALIDACAO` (`quadra_id` não numérico).
 
-> A disponibilidade de horários fica em `GET /quadras/{id}/horarios` (6.11.2). A nota média das avaliações (tarefa 25) terá endpoint próprio; ver a seção 8.
+> A disponibilidade de horários fica em `GET /quadras/{id}/horarios` (6.11.2), e as avaliações com a nota média em `GET /quadras/{id}/avaliacoes` (6.21).
 
 ### 6.10 `GET /quadras/minhas` ✅ — Quadras do dono autenticado
 
@@ -687,6 +689,8 @@ Resposta `200`: os campos de `ReservaPublica` (6.12) e mais:
 | `cancelamento` | `CancelamentoPublico` (6.14) ou `null` | Preenchido se a reserva foi cancelada pelo cliente ou expirou (neste caso, `motivo` explica a expiração e não há estorno) |
 | `cancelamento_permitido` | boolean | Se o botão "Cancelar reserva" deve aparecer: `true` para reserva aguardando pagamento dentro do prazo ou confirmada com pelo menos 24 horas de antecedência. É a mesma regra de `POST /reservas/{codigo}/cancelamento` |
 | `cancelamento_ate` | data e hora (`-03:00`) ou `null` | Só em reserva confirmada: até quando ela pode ser cancelada com estorno (início do horário menos 24 horas) |
+| `avaliacao` | `AvaliacaoPublica` (6.20) ou `null` | A avaliação que o cliente fez desta reserva |
+| `avaliacao_permitida` | boolean | Se o botão "Avaliar quadra" deve aparecer: reserva `concluida`, ainda sem avaliação, de cliente ativo. É a mesma regra de `POST /reservas/{codigo}/avaliacao` |
 
 ```json
 {
@@ -700,11 +704,14 @@ Resposta `200`: os campos de `ReservaPublica` (6.12) e mais:
                     "pago_em": "2026-12-01T13:02:10-03:00", "criado_em": "2026-12-01T13:02:10-03:00" } ],
   "cancelamento": null,
   "cancelamento_permitido": true,
-  "cancelamento_ate": "2026-12-04T10:00:00-03:00"
+  "cancelamento_ate": "2026-12-04T10:00:00-03:00",
+  "avaliacao": null,
+  "avaliacao_permitida": false
 }
 ```
 
 - Se o prazo de pagamento já venceu e a rotina de expiração ainda não passou, a consulta já expira a reserva: ela aparece `expirada` e o horário é liberado.
+- Da mesma forma, uma reserva confirmada cujo horário já terminou aparece `concluida` (tarefa 24), `avaliacao_permitida` passa a `true` e o cliente recebe o pedido de avaliação por e-mail (6.20), se a rotina periódica ainda não o enviou.
 - Erro: `404 RESERVA_NAO_ENCONTRADA` (código inexistente).
 
 ### 6.17 Reservas das quadras do dono ✅ — `GET /quadras/minhas/reservas`
@@ -810,6 +817,94 @@ Resposta `200`: o usuário atualizado, no formato da listagem (6.18), mais `rese
 | 422 | `VALIDACAO` | `status` ausente ou não booleano, ou campo desconhecido | — |
 
 **Controle de acesso (tarefa 55):** todas as rotas de `/usuarios` exigem administrador; a exigência fica no próprio roteador da API, e uma rota nova nesse caminho já nasce restrita.
+
+### 6.20 `POST /reservas/{codigo}/avaliacao` ✅ — Avaliar a quadra (cliente, sem login)
+
+**Tarefa 24 · RF06 · HU06 · CT19, CT20, CT21.** Público: o cliente avalia pelo `codigo` da reserva, como no cancelamento (o código é aleatório e só chega a ele por e-mail). Corpo JSON:
+
+| Campo | Tipo | Obrigatório | Observação |
+|---|---|---|---|
+| `nota` | inteiro | sim | Estrelas, de **1 a 5**. Só número inteiro (`4.5`, `"4"` e `true` dão `422`) |
+| `comentario` | texto | não | Até **300 caracteres** (CT21); espaços nas pontas são removidos, e comentário em branco vira `null` |
+
+**Quando a reserva pode ser avaliada:** só quando está **concluída**, ou seja, paga e com o horário já encerrado. A reserva confirmada vira `concluida` no fim do horário: a rotina periódica da API faz isso (a mesma da expiração, a cada `EXPIRACAO_INTERVALO_SEGUNDOS`), e a consulta (6.16) e a própria avaliação também concluem na hora a reserva que a rotina ainda não alcançou. Cada reserva pode ser avaliada **uma vez**, e a avaliação não pode ser editada.
+
+A avaliação fica vinculada à reserva, à quadra e ao cliente, aparece em `GET /quadras/{quadra_id}/avaliacoes` (6.21) e já entra na nota média (CT19).
+
+**Pedido de avaliação por e-mail:** quando a reserva é concluída, o cliente recebe um e-mail no mesmo padrão dos de criação e de pagamento (6.12 e 6.13), com os dados da reserva, a situação "concluída" e o link da tela de avaliação (6.20.1). O e-mail sai uma vez, de quem concluir a reserva primeiro: a rotina periódica ou a consulta (6.16). Não é enviado a cliente desativado, nem quando a própria avaliação conclui a reserva (o cliente já está avaliando).
+
+Resposta `201`: a avaliação publicada (`AvaliacaoPublica`) e a quadra com a nota média já atualizada.
+
+```json
+201 {
+  "avaliacao": { "id": 7, "nota": 4, "comentario": "Piso bom, rede nova.", "autor": "Ana C.",
+                 "data_reserva": "2026-11-30", "criado_em": "2026-12-01T15:10:42-03:00" },
+  "quadra": { "id": 1, "nome": "Quadra Central", "nota_media": 4.3, "total_avaliacoes": 4,
+              "distribuicao": { "1": 0, "2": 0, "3": 0, "4": 3, "5": 1 } }
+}
+```
+
+`AvaliacaoPublica`:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `id` | inteiro | |
+| `nota` | inteiro | 1 a 5 |
+| `comentario` | texto ou `null` | |
+| `autor` | texto | Primeiro nome e inicial do último sobrenome (ex.: `"Ana C."`). O nome completo e o e-mail do cliente não são publicados |
+| `data_reserva` | data `AAAA-MM-DD` | Dia em que o cliente usou a quadra |
+| `criado_em` | data e hora (`-03:00`) | Quando a avaliação foi enviada |
+
+| HTTP | `code` | Quando | Na tela |
+|---|---|---|---|
+| 404 | `RESERVA_NAO_ENCONTRADA` | Código inexistente | Pedir para conferir o código |
+| 403 | `CLIENTE_INATIVO` | O cliente foi desativado pelo administrador | Mostrar `detail` |
+| 422 | `AVALIACAO_NAO_PERMITIDA` | A reserva não está concluída: aguardando pagamento, confirmada com o horário ainda por vir ou em andamento, cancelada ou expirada (CT20). Traz `status_reserva` | Mostrar `detail` (*"Só quem utilizou a quadra pode avaliar..."*) |
+| 409 | `AVALIACAO_JA_REALIZADA` | A reserva já foi avaliada | Mostrar a avaliação existente |
+| 422 | `VALIDACAO` | `nota` ausente, fora de 1 a 5 ou não inteira; `comentario` acima de 300 caracteres; campo desconhecido | Erro no campo |
+
+#### 6.20.1 Link de avaliação enviado por e-mail (tarefa 24)
+
+O pedido de avaliação traz um link para a tela de avaliação do front-end, no formato:
+
+```
+{FRONTEND_URL}{FRONTEND_ROTA_AVALIACAO}?codigo=MZ-7K4P2QXA
+padrão: http://localhost:8080/#/avaliar-reserva?codigo=MZ-7K4P2QXA
+```
+
+- **O front-end precisa ter a rota `/avaliar-reserva`.** Como no link de cancelamento (6.14.1), o padrão usa `#`; com `usePathUrlStrategy()`, configure `FRONTEND_ROTA_AVALIACAO=/avaliar-reserva` no backend.
+- A tela lê o parâmetro `codigo` da URL, busca a reserva com `GET /reservas/{codigo}` (6.16) e, com `avaliacao_permitida = true`, mostra o formulário de estrelas e comentário, que chama `POST /reservas/{codigo}/avaliacao` (fluxo 7.17). Se a reserva já tiver `avaliacao`, mostra a avaliação feita.
+- Aberta sem `codigo`, a tela pede o código.
+
+### 6.21 `GET /quadras/{quadra_id}/avaliacoes` ✅ — Avaliações e nota média da quadra (público)
+
+**Tarefa 25 · CT19.** Público, para a página da quadra. Parâmetros opcionais `pagina` e `por_pagina`, como em `GET /quadras` (padrão 1 e 20; máximo 100).
+
+A nota média é **calculada a cada consulta** a partir das avaliações gravadas, então já inclui uma avaliação assim que ela é enviada. A quadra segue a visibilidade do detalhe (6.9): inativa, ou de dono desativado, só aparece para o próprio dono e o administrador (com o token); para os demais, `404`.
+
+Resposta `200`:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `quadra_id` | inteiro | |
+| `nota_media` | número ou `null` | Média de todas as avaliações, com uma casa decimal (4,25 vira `4.3`); `null` se a quadra ainda não tem avaliações |
+| `total_avaliacoes` | inteiro | |
+| `distribuicao` | objeto | Quantas avaliações de cada nota, com todas as chaves de `"1"` a `"5"` (para as barras de estrelas) |
+| `avaliacoes` | página de `AvaliacaoPublica` (6.20) | `itens`, `total`, `pagina`, `por_pagina`, `total_paginas`; das mais recentes para as mais antigas |
+
+O resumo (`nota_media`, `total_avaliacoes`, `distribuicao`) considera **todas** as avaliações, não só as da página.
+
+```json
+200 {
+  "quadra_id": 1, "nota_media": 4.3, "total_avaliacoes": 4,
+  "distribuicao": { "1": 0, "2": 0, "3": 0, "4": 3, "5": 1 },
+  "avaliacoes": { "itens": [ { "id": 7, "nota": 4, "comentario": "Piso bom, rede nova.", "autor": "Ana C.",
+                               "data_reserva": "2026-11-30", "criado_em": "2026-12-01T15:10:42-03:00" } ],
+                  "total": 4, "pagina": 1, "por_pagina": 20, "total_paginas": 1 }
+}
+```
+
+Erros: `404 QUADRA_NAO_ENCONTRADA`, `401 NAO_AUTENTICADO` (token enviado e inválido, como em 6.9) e `422 VALIDACAO` (`quadra_id` não numérico, `pagina` ou `por_pagina` fora dos limites).
 
 ## 7. Fluxos das telas
 
@@ -989,6 +1084,8 @@ O formulário é o mesmo do cadastro (7.2), mais um interruptor **"Quadra ativa"
     │        ├─ cancelamento_permitido = true → botão "Cancelar reserva" (fluxo 7.12)
     │        │     confirmada: "Cancele até {cancelamento_ate} para receber {percentual}% de volta"
     │        ├─ aguardando_pagamento → botão "Pagar" (fluxo 7.11) até expira_em
+    │        ├─ avaliacao_permitida = true → botão "Avaliar quadra" (fluxo 7.17)
+    │        ├─ avaliacao preenchida → mostrar as estrelas e o comentário enviados
     │        └─ cancelada/expirada → mostrar cancelamento.valor_estorno e o status dos estornos
     └─ 404 RESERVA_NAO_ENCONTRADA → "Confira o código"
 ```
@@ -1017,6 +1114,26 @@ O formulário é o mesmo do cadastro (7.2), mais um interruptor **"Quadra ativa"
 
 Na linha do próprio administrador (o `id` de `GET /auth/me`), esconda ou desabilite o botão "Desativar". Na confirmação, vale avisar o efeito: para um dono, as quadras somem para os clientes e as reservas futuras são canceladas com estorno integral; para um cliente, as reservas ainda não pagas são canceladas. Depois, mostre `reservas_canceladas` ("3 reservas canceladas").
 
+### 7.17 Avaliação da quadra (tarefas 38, 39 e 40 do front-end)
+
+```
+[Minha reserva (7.14)] ou [link do e-mail → /avaliar-reserva?codigo=... (6.20.1)]
+    → avaliacao_permitida = true → botão "Avaliar quadra"
+    → [Formulário]: 1 a 5 estrelas + comentário (contador "n/300", maxLength: 300)
+    → POST /reservas/{codigo}/avaliacao {"nota": 4, "comentario": "..."}
+        ├─ 201 → "Obrigado pela avaliação!"; mostrar a nota e quadra.nota_media
+        ├─ 422 AVALIACAO_NAO_PERMITIDA → mostrar `detail` (só quem usou a quadra avalia, CT20)
+        ├─ 409 AVALIACAO_JA_REALIZADA → recarregar a reserva e mostrar a avaliação feita
+        └─ 422 VALIDACAO → erro no campo (nota ou comentário)
+
+[Detalhes da quadra (7.5)] → GET /quadras/{id}/avaliacoes
+    → topo: nota_media (★ 4,3) e total_avaliacoes; barras com distribuicao
+    → lista: autor, estrelas, comentário, data_reserva; "carregar mais" por `pagina`
+    → nota_media = null → "Ainda sem avaliações"
+```
+
+Com `avaliacao_permitida = false` e a reserva ainda `confirmada`, a tela pode explicar que a avaliação fica disponível depois do horário (tarefa 39). O formulário não precisa aceitar meia estrela: a nota é inteira.
+
 ### 7.10 Mapeamento de campos — formulário da reserva
 
 | Campo na tela (sugestão) | Widget sugerido | Campo da API |
@@ -1034,12 +1151,13 @@ Ainda **não disponíveis**. Os caminhos são indicativos e podem mudar; este do
 
 | Tarefa (EAP) | Funcionalidade | Endpoint previsto |
 |---|---|---|
-| 24, 25 | Avaliações | `POST /reservas/{codigo}/avaliacao`, `GET /quadras/{id}/avaliacoes` |
+| — | Nenhum: todos os endpoints do backend previstos na EAP estão implementados | — |
 
 ## Histórico de alterações
 
 | Versão | Data | Alteração |
 |---|---|---|
+| 0.21.0 | 01/12/2026 | Avaliações (tarefas 24 e 25): `POST /reservas/{codigo}/avaliacao` (6.20), sem login, com `nota` inteira de 1 a 5 e `comentario` opcional de até 300 caracteres, só para reserva concluída e uma vez por reserva; `GET /quadras/{quadra_id}/avaliacoes` (6.21), público, com `nota_media`, `total_avaliacoes`, `distribuicao` e as avaliações paginadas. A reserva confirmada passa a `concluida` quando o horário termina (rotina periódica, consulta e avaliação). `GET /reservas/{codigo}` (6.16) ganha `avaliacao` e `avaliacao_permitida`. Na conclusão, o cliente recebe um e-mail pedindo a avaliação, com o link da tela de avaliação (6.20.1); nova configuração `FRONTEND_ROTA_AVALIACAO`, e o front precisa da rota `/avaliar-reserva`. Novos códigos `AVALIACAO_NAO_PERMITIDA` e `AVALIACAO_JA_REALIZADA`; `CLIENTE_INATIVO` também na avaliação. Fluxo 7.17. Tarefas 24 e 25 retiradas dos planejados. |
 | 0.20.0 | 01/12/2026 | Desativação e reativação de usuários (tarefas 21 e 55): `PATCH /usuarios/{usuario_id}/status` (6.19), só para o administrador, que não pode desativar a própria conta. A desativação cancela as reservas não pagas do cliente e as reservas futuras das quadras do dono (com estorno de 100%), com o motivo em `cancelamento.motivo`, avisa os clientes por e-mail e responde `reservas_canceladas`. O pagamento de reserva de cliente desativado dá `403 CLIENTE_INATIVO` (6.13). `GET /usuarios` passa a trazer `data_desativacao`. Novos códigos `USUARIO_NAO_ENCONTRADO` e `DESATIVAR_PROPRIA_CONTA`. Fluxo 7.16 com as ações. Tarefas 21 e 55 retiradas dos planejados. |
 | 0.19.0 | 01/12/2026 | Listagem e pesquisa de usuários (tarefa 19): `GET /usuarios` (6.18), só para o administrador, com pesquisa por `nome` e `email`, filtros de `papel` e `status` e paginação. Fluxo 7.16. Tarefa 19 retirada dos planejados. |
 | 0.18.0 | 01/12/2026 | **Mudanças incompatíveis:** o cancelamento (6.14) não pede mais o e-mail: basta o código, e o corpo (só `motivo`) é opcional; enviar `email` agora dá `422 VALIDACAO`. A tela de cancelamento (6.14.1, 7.12) não pede mais o e-mail. Removida a rota `GET /quadras/{quadra_id}/reservas`; em `GET /quadras/minhas/reservas` (6.17), novo filtro `nome`, pelo nome da quadra. |
