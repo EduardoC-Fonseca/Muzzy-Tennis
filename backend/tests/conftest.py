@@ -72,6 +72,15 @@ def db(engine: Engine) -> Iterator[Session]:
         connection.close()
 
 
+@pytest.fixture(autouse=True)
+def sem_envio_de_email(monkeypatch):
+    """Os testes nunca enviam e-mail de verdade, mesmo com SMTP configurado no ``.env``: sem
+    ``SMTP_HOST``, a mensagem só vai para o log. Testes do envio por SMTP usam um servidor falso."""
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "smtp_usuario", None)
+    monkeypatch.setattr(settings, "smtp_senha", None)
+
+
 @pytest.fixture
 def client(db: Session, monkeypatch) -> Iterator[TestClient]:
     # A rotina periódica (tarefa 53) usaria o banco real, não a sessão do teste; é testada à parte.

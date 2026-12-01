@@ -84,11 +84,11 @@ def test_pagamento_aprovado_confirma_a_reserva(client, db, reservar):
     assert pagamento["metodo"] == "cartao_credito"
     assert pagamento["valor"] == 80.0
     assert re.fullmatch(r"SIM-[0-9A-F]{20}", pagamento["codigo_transacao"])
-    assert pagamento["pago_em"].endswith("Z")
+    assert pagamento["pago_em"].endswith("-03:00")
 
     assert corpo["reserva"]["codigo"] == codigo
     assert corpo["reserva"]["status"] == "confirmada"
-    assert corpo["reserva"]["confirmada_em"].endswith("Z")
+    assert corpo["reserva"]["confirmada_em"].endswith("-03:00")
 
     reserva = _reserva(db, codigo)
     assert reserva.status == StatusReserva.CONFIRMADA
@@ -131,7 +131,7 @@ def test_pagamento_recusado_nao_confirma(client, db, reservar):
     assert corpo["code"] == "PAGAMENTO_RECUSADO"
     assert "não foi aprovado" in corpo["detail"]
     assert corpo["motivo"]
-    assert corpo["expira_em"].endswith("Z")
+    assert corpo["expira_em"].endswith("-03:00")
 
     reserva = _reserva(db, codigo)
     assert reserva.status == StatusReserva.AGUARDANDO_PAGAMENTO

@@ -32,7 +32,7 @@ def test_registro_cria_dono_ativo_e_permite_login(client):
     assert corpo["status"] is True
     assert corpo["email"] == "maria@muzzi.test"
     assert corpo["telefone"] == "(31) 99999-9999"
-    assert corpo["criado_em"].endswith("Z")
+    assert corpo["criado_em"].endswith("-03:00")
     assert "senha" not in corpo and "senha_hash" not in corpo
 
     credenciais = {"username": "maria@muzzi.test", "password": "senha-segura-123"}

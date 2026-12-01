@@ -33,8 +33,13 @@ def quadra(criar_usuario, nova_quadra):
 
 @pytest.fixture(autouse=True)
 def emails(monkeypatch):
+    """Só os e-mails ao dono (os do cliente são da tarefa 69)."""
     enviados = []
-    monkeypatch.setattr(notificacao, "enviar_email", enviados.append)
+    monkeypatch.setattr(
+        notificacao,
+        "enviar_email",
+        lambda m: enviados.append(m) if m.para == "dono@muzzi.test" else None,
+    )
     return enviados
 
 
@@ -122,8 +127,8 @@ def test_cancelamento_no_prazo_estorna_o_valor_pago(client, db, reservar):
     assert estorno["valor"] == 80.0
     assert estorno["status"] == "processado"
     assert re.fullmatch(r"SIM-[0-9A-F]{20}", estorno["codigo_transacao"])
-    assert estorno["solicitado_em"].endswith("Z")
-    assert estorno["processado_em"].endswith("Z")
+    assert estorno["solicitado_em"].endswith("-03:00")
+    assert estorno["processado_em"].endswith("-03:00")
 
     pagamento = _pagamento(db, reserva)
     assert pagamento.status == StatusPagamento.ESTORNADO

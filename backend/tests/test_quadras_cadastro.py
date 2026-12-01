@@ -88,7 +88,7 @@ def test_cadastra_quadra_com_dados_validos(client, dono):
     assert corpo["preco_hora"] == 80.0  # número no JSON
     assert corpo["ativa"] is True
     assert corpo["fotos"] == []
-    assert corpo["criado_em"].endswith("Z")  # UTC explícito
+    assert corpo["criado_em"].endswith("-03:00")  # fuso da plataforma explícito
 
 
 def test_campos_obrigatorios_ausentes_sao_listados(client, dono):

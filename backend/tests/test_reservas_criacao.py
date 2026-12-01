@@ -93,7 +93,7 @@ def test_cria_reserva_sem_login(client, db, quadra):
         "email": "ana@muzzi.test",
         "telefone": "(31) 98888-7777",
     }
-    assert corpo["expira_em"].endswith("Z") and corpo["criado_em"].endswith("Z")
+    assert corpo["expira_em"].endswith("-03:00") and corpo["criado_em"].endswith("-03:00")
 
 
 def test_reserva_ocupa_o_horario_e_tem_prazo_para_pagar(client, db, quadra):

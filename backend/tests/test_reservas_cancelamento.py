@@ -24,9 +24,15 @@ def quadra(criar_usuario, nova_quadra):
 
 @pytest.fixture
 def emails(monkeypatch):
-    """Captura os e-mails em vez de enviá-los."""
+    """Captura os e-mails ao dono em vez de enviá-los (os do cliente, da tarefa 69, são
+    testados em ``test_reservas_emails_cliente.py``)."""
     enviados: list[notificacao.MensagemEmail] = []
-    monkeypatch.setattr(notificacao, "enviar_email", enviados.append)
+
+    def _capturar(mensagem):
+        if mensagem.para == "dono@muzzi.test":
+            enviados.append(mensagem)
+
+    monkeypatch.setattr(notificacao, "enviar_email", _capturar)
     return enviados
 
 
@@ -100,7 +106,7 @@ def test_cancela_reserva_confirmada_com_antecedencia(client, db, reservar, email
         "cancelado_em": corpo["cancelamento"]["cancelado_em"],
         "estornos": corpo["cancelamento"]["estornos"],
     }
-    assert corpo["cancelamento"]["cancelado_em"].endswith("Z")
+    assert corpo["cancelamento"]["cancelado_em"].endswith("-03:00")
 
     reserva = _recarregar(db, reserva)
     assert reserva.status == StatusReserva.CANCELADA

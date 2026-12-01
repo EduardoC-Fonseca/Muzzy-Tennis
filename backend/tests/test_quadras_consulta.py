@@ -165,7 +165,7 @@ def test_detalhe_publico_com_fotos(client, dono, nova_quadra, db):
     assert corpo["endereco"] == "Rua das Flores" and corpo["numero"] == "100"
     assert corpo["cep"] == "35930-000"
     assert [f["url"] for f in corpo["fotos"]] == ["/uploads/a.jpg"]
-    assert corpo["criado_em"].endswith("Z")
+    assert corpo["criado_em"].endswith("-03:00")
 
 
 def test_detalhe_inexistente(client):
