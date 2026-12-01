@@ -19,7 +19,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from pydantic import TypeAdapter
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -35,6 +35,7 @@ from app.core.tempo import agora_local
 from app.db.base import utcnow
 from app.models import (
     Cancelamento,
+    Estorno,
     HorarioQuadra,
     Pagamento,
     PapelUsuario,
@@ -258,8 +259,14 @@ def pagar_reserva(db: Session, codigo: str, dados: PagamentoCriar) -> tuple[Paga
     - Prazo vencido: expira a reserva na hora, libera o horário e responde
       ``409 RESERVA_EXPIRADA``, mesmo que a rotina de expiração (tarefa 53) ainda não tenha
       passado por ela.
+    - Cliente desativado pelo administrador: ``403 CLIENTE_INATIVO``, antes de qualquer outra
+      verificação (a reserva pendente dele já foi cancelada na desativação).
     """
     reserva = obter_reserva_por_codigo(db, codigo, travar=True)
+    if not reserva.cliente.ativo:
+        raise AcessoNegadoError(
+            "Este e-mail está desativado e não pode pagar reservas.", code="CLIENTE_INATIVO"
+        )
 
     if prazo_de_pagamento_vencido(reserva):
         expirar_reserva(reserva)
@@ -370,6 +377,111 @@ def cancelar_reserva(db: Session, codigo: str, dados: CancelamentoCriar) -> Rese
         estorno_service.processar_estorno(db, estorno.id)
     db.refresh(cancelamento)
     return reserva
+
+
+# --- Cancelamento pela administração, ao desativar uma conta (tarefa 21) ---------------------
+
+_CANCELAVEIS = (StatusReserva.AGUARDANDO_PAGAMENTO, StatusReserva.CONFIRMADA)
+
+MOTIVO_CLIENTE_DESATIVADO = (
+    "Reserva cancelada pela administração: a conta do cliente foi desativada antes do pagamento."
+)
+MOTIVO_DONO_DESATIVADO = (
+    "Reserva cancelada pela administração: a conta do proprietário da quadra foi desativada. "
+    "Todo valor pago é devolvido ao cliente."
+)
+
+
+def _cancelar_pela_administracao(
+    reserva: Reserva, admin: Usuario, motivo: str, percentual: Decimal
+) -> list[Estorno]:
+    """Cancela a reserva em nome do administrador, sem a regra das 24 horas, e devolve os
+    estornos a processar. Prazo de pagamento vencido vira expiração. Não faz commit."""
+    if prazo_de_pagamento_vencido(reserva):
+        expirar_reserva(reserva)
+        return []
+    reserva.status = StatusReserva.CANCELADA
+    _liberar_horario(reserva.horario)
+    cancelamento = Cancelamento(
+        cancelado_por_id=admin.id,
+        motivo=motivo,
+        dentro_regra_24h=dentro_do_prazo_de_cancelamento(reserva.horario),
+        percentual_estorno=percentual if valor_pago(reserva) > 0 else Decimal(0),
+    )
+    reserva.cancelamento = cancelamento
+    return estorno_service.solicitar_estornos(cancelamento, reserva.pagamentos)
+
+
+def _com_dados_da_reserva(consulta):
+    return consulta.options(
+        selectinload(Reserva.quadra).selectinload(Quadra.dono),
+        selectinload(Reserva.horario),
+        selectinload(Reserva.cliente),
+        selectinload(Reserva.pagamentos),
+    ).with_for_update(of=Reserva)
+
+
+def cancelar_reservas_do_usuario_desativado(
+    db: Session, usuario: Usuario, admin: Usuario
+) -> tuple[list[Reserva], list[Estorno]]:
+    """Cancela as reservas afetadas pela desativação da conta. Não faz commit.
+
+    - Como cliente: as reservas ainda **não pagas** são canceladas e os horários, liberados.
+      As já pagas continuam (o cliente ainda pode cancelá-las pelo código).
+    - Como dono: todas as reservas aguardando pagamento ou confirmadas das quadras dele cujo
+      horário ainda não começou são canceladas, com estorno de **100%** do valor pago,
+      independentemente da regra das 24 horas.
+
+    O motivo fica em ``cancelamentos.motivo`` e o administrador, em ``cancelado_por_id``.
+    Devolve as reservas canceladas (para os e-mails) e os estornos a enviar ao provedor
+    depois do commit.
+    """
+    canceladas: list[Reserva] = []
+    estornos: list[Estorno] = []
+
+    pendentes = db.scalars(
+        _com_dados_da_reserva(
+            select(Reserva).where(
+                Reserva.cliente_id == usuario.id,
+                Reserva.status == StatusReserva.AGUARDANDO_PAGAMENTO,
+            )
+        )
+    ).all()
+    for reserva in pendentes:
+        estornos += _cancelar_pela_administracao(
+            reserva, admin, MOTIVO_CLIENTE_DESATIVADO, Decimal(0)
+        )
+        canceladas.append(reserva)
+
+    if usuario.papel == PapelUsuario.DONO_QUADRA:
+        agora = agora_local()
+        hoje, hora = agora.date(), agora.time()
+        das_quadras = db.scalars(
+            _com_dados_da_reserva(
+                select(Reserva)
+                .join(Reserva.quadra)
+                .join(Reserva.horario)
+                .where(
+                    Quadra.dono_id == usuario.id,
+                    Reserva.status.in_(_CANCELAVEIS),
+                    or_(
+                        HorarioQuadra.data > hoje,
+                        and_(HorarioQuadra.data == hoje, HorarioQuadra.hora_inicio > hora),
+                    ),
+                )
+                .order_by(HorarioQuadra.data, HorarioQuadra.hora_inicio, Reserva.id)
+            )
+        ).all()
+        for reserva in das_quadras:
+            if reserva.status not in _CANCELAVEIS:  # já cancelada acima, como cliente
+                continue
+            estornos += _cancelar_pela_administracao(
+                reserva, admin, MOTIVO_DONO_DESATIVADO, Decimal(100)
+            )
+            canceladas.append(reserva)
+
+    db.add_all(estornos)
+    return [r for r in canceladas if r.status == StatusReserva.CANCELADA], estornos
 
 
 # --- Consulta (tarefas 18 e 49) --------------------------------------------------------------

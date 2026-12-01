@@ -21,6 +21,27 @@ class UsuarioPublico(BaseModel):
     criado_em: DataHora
 
 
+class UsuarioAdmin(UsuarioPublico):
+    """Usuário visto pelo administrador (tarefas 19 e 21): inclui quando foi desativado."""
+
+    data_desativacao: DataHora | None
+
+
+class UsuarioStatusAlterado(UsuarioAdmin):
+    """Resposta de PATCH /usuarios/{id}/status: o usuário e quantas reservas a desativação
+    cancelou (tarefa 21)."""
+
+    reservas_canceladas: int
+
+
+class UsuarioStatusAlterar(BaseModel):
+    """Corpo de PATCH /usuarios/{id}/status (tarefa 21)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: bool = Field(description="false desativa a conta; true a reativa")
+
+
 SENHA_MIN = 8
 SENHA_MAX = 128
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

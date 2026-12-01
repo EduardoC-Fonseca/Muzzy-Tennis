@@ -2,7 +2,9 @@
 
 - ao cliente, quando a reserva é criada e quando o pagamento é confirmado, com o código da
   reserva e o link da tela de cancelamento (tarefa 69);
-- ao dono da quadra, quando uma reserva é cancelada (tarefa 16, CT14).
+- ao dono da quadra, quando uma reserva é cancelada (tarefa 16, CT14);
+- ao cliente, quando a reserva é cancelada pela administração ao desativar uma conta
+  (tarefa 21), com o motivo e o valor devolvido.
 
 Com ``SMTP_HOST`` configurado, o e-mail é enviado por SMTP. Sem ele (desenvolvimento), nada é
 enviado e o conteúdo vai para o log da API. O e-mail é enviado depois da resposta, em segundo
@@ -184,5 +186,34 @@ def aviso_de_cancelamento_ao_dono(reserva: Reserva) -> MensagemEmail:
     return MensagemEmail(
         para=quadra.dono.email,
         assunto=f"Reserva cancelada: {quadra.nome}, {quando}",
+        corpo="\n".join(linhas),
+    )
+
+
+def aviso_de_cancelamento_ao_cliente(reserva: Reserva) -> MensagemEmail:
+    """E-mail ao cliente cuja reserva foi cancelada pela administração (tarefa 21), com o
+    motivo registrado no cancelamento e o valor devolvido."""
+    cancelamento = reserva.cancelamento
+    estornado = sum((e.valor for e in cancelamento.estornos), 0) if cancelamento else 0
+    linhas = [
+        f"Olá, {reserva.cliente.nome}.",
+        "",
+        f"A sua reserva {reserva.codigo} foi cancelada.",
+        "",
+        f"Motivo: {cancelamento.motivo}" if cancelamento and cancelamento.motivo else "",
+        "",
+        *_dados_da_reserva(reserva),
+        "Situação: cancelada",
+        "",
+        f"Valor devolvido: {_reais(estornado)}. A devolução é feita pelo mesmo meio de pagamento."
+        if estornado
+        else "Nada foi cobrado por esta reserva.",
+        "",
+        "Pedimos desculpas pelo transtorno.",
+        "Muzzi Tennis",
+    ]
+    return MensagemEmail(
+        para=reserva.cliente.email,
+        assunto=f"Reserva {reserva.codigo} cancelada: {reserva.quadra.nome}, {_quando(reserva)}",
         corpo="\n".join(linhas),
     )

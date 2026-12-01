@@ -11,4 +11,4 @@ api_router.include_router(reservas.router)
 api_router.include_router(usuarios.router)
 
 # Próximos módulos da EAP (docs/gerenciamento/cronograma.md):
-#   usuarios/admin: desativação e reativação (21, 55) · avaliacoes (24, 25)
+#   avaliacoes (24, 25)
