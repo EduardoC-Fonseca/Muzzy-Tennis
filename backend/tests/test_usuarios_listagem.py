@@ -66,7 +66,16 @@ def test_traz_nome_email_papel_e_status_sem_senha(client, admin, usuarios):
         "cliente",
         False,
     )
-    assert set(bruno) == {"id", "nome", "email", "telefone", "papel", "status", "criado_em"}
+    assert set(bruno) == {
+        "id",
+        "nome",
+        "email",
+        "telefone",
+        "papel",
+        "status",
+        "criado_em",
+        "data_desativacao",
+    }
     assert bruno["criado_em"].endswith("-03:00")
 
 
