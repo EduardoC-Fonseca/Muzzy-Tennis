@@ -5,7 +5,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import MetodoPagamento, StatusEstorno, StatusPagamento, StatusReserva
-from app.schemas.common import DataHoraUTC, Dinheiro
+from app.schemas.common import DataHora, Dinheiro
 from app.schemas.horario import Hora
 from app.schemas.usuario import Email, Nome, Telefone
 from app.services.provedor_pagamento import ResultadoSimulado
@@ -71,9 +71,9 @@ class ReservaPublica(BaseModel):
     quantidade_jogadores: int
     valor_total: Dinheiro
     observacoes: str | None
-    expira_em: DataHoraUTC | None  # prazo para pagar; depois disso a reserva expira (CT03)
-    confirmada_em: DataHoraUTC | None  # quando o pagamento foi aprovado (CT01)
-    criado_em: DataHoraUTC
+    expira_em: DataHora | None  # prazo para pagar; depois disso a reserva expira (CT03)
+    confirmada_em: DataHora | None  # quando o pagamento foi aprovado (CT01)
+    criado_em: DataHora
     quadra: QuadraDaReserva
     horario: HorarioDaReserva
     cliente: ClienteDaReserva
@@ -117,8 +117,8 @@ class EstornoPublico(BaseModel):
     valor: Dinheiro
     status: StatusEstorno
     codigo_transacao: str | None
-    solicitado_em: DataHoraUTC
-    processado_em: DataHoraUTC | None
+    solicitado_em: DataHora
+    processado_em: DataHora | None
 
 
 class CancelamentoPublico(BaseModel):
@@ -128,7 +128,7 @@ class CancelamentoPublico(BaseModel):
     )
     percentual_estorno: Dinheiro = Field(description="Percentual do valor pago a devolver")
     valor_estorno: Dinheiro = Field(description="Valor a devolver ao cliente (0 se nada foi pago)")
-    cancelado_em: DataHoraUTC
+    cancelado_em: DataHora
     estornos: list[EstornoPublico] = Field(
         description="Um por pagamento aprovado; vazio se nada foi pago"
     )
@@ -146,8 +146,8 @@ class PagamentoPublico(BaseModel):
     metodo: MetodoPagamento
     valor: Dinheiro
     status: StatusPagamento
-    pago_em: DataHoraUTC | None
-    criado_em: DataHoraUTC
+    pago_em: DataHora | None
+    criado_em: DataHora
 
 
 class PagamentoRealizado(BaseModel):

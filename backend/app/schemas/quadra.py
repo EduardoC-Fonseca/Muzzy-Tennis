@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.models.enums import TipoPiso
 from app.models.quadra import DESCRICAO_MAX
-from app.schemas.common import DataHoraUTC, Dinheiro
+from app.schemas.common import DataHora, Dinheiro
 
 # fmt: off
 UFS = frozenset({
@@ -118,8 +118,8 @@ class QuadraPublica(BaseModel):
     cep: str
     ativa: bool
     fotos: list[FotoQuadraPublica]
-    criado_em: DataHoraUTC
-    atualizado_em: DataHoraUTC
+    criado_em: DataHora
+    atualizado_em: DataHora
 
 
 class QuadraResumo(BaseModel):

@@ -4,7 +4,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import PapelUsuario
-from app.schemas.common import DataHoraUTC
+from app.schemas.common import DataHora
 
 
 class UsuarioPublico(BaseModel):
@@ -18,7 +18,7 @@ class UsuarioPublico(BaseModel):
     telefone: str | None
     papel: PapelUsuario
     status: bool  # True = ativo
-    criado_em: DataHoraUTC
+    criado_em: DataHora
 
 
 SENHA_MIN = 8

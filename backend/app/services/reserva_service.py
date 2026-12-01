@@ -40,7 +40,7 @@ from app.models import (
     StatusReserva,
     Usuario,
 )
-from app.schemas.common import DataHoraUTC
+from app.schemas.common import DataHora
 from app.schemas.reserva import CancelamentoCriar, PagamentoCriar, ReservaCriar
 from app.services import estorno_service, horario_service
 from app.services.provedor_pagamento import obter_provedor
@@ -289,7 +289,7 @@ def pagar_reserva(db: Session, codigo: str, dados: PagamentoCriar) -> tuple[Paga
             "Tente novamente ou use outro método antes do fim do prazo.",
             extra={
                 "motivo": resultado.motivo,
-                "expira_em": TypeAdapter(DataHoraUTC).dump_python(reserva.expira_em, mode="json"),
+                "expira_em": TypeAdapter(DataHora).dump_python(reserva.expira_em, mode="json"),
             },
         )
     return pagamento, reserva

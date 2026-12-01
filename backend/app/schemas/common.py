@@ -1,8 +1,11 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Generic, TypeVar
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, PlainSerializer
+
+from app.core.config import settings
 
 T = TypeVar("T")
 
@@ -14,14 +17,16 @@ Dinheiro = Annotated[
 ]
 
 
-def _iso_utc(valor: datetime) -> str:
+def _iso_local(valor: datetime) -> str:
     if valor.tzinfo is None:  # o banco guarda UTC sem fuso (app.db.base.utcnow)
         valor = valor.replace(tzinfo=UTC)
-    return valor.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    return valor.astimezone(ZoneInfo(settings.fuso_horario)).isoformat()
 
 
-# Datas/horas: saída JSON em ISO 8601 UTC com sufixo "Z" (ex.: 2026-11-23T23:03:57.621568Z).
-DataHoraUTC = Annotated[datetime, PlainSerializer(_iso_utc, return_type=str, when_used="json")]
+# Datas/horas dos registros: o banco guarda UTC, e a saída JSON vem em ISO 8601 no fuso da
+# plataforma (FUSO_HORARIO), com o deslocamento explícito (ex.: 2026-11-30T12:25:35.132006-03:00).
+# É o mesmo instante: o Flutter lê com DateTime.parse.
+DataHora = Annotated[datetime, PlainSerializer(_iso_local, return_type=str, when_used="json")]
 
 
 class Pagina(BaseModel, Generic[T]):  # noqa: UP046 (Pydantic genérico)
