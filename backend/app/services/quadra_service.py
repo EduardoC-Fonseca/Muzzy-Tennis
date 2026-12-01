@@ -59,11 +59,17 @@ def obter_quadra_para_gerenciar(db: Session, quadra_id: int, usuario: Usuario) -
     return quadra
 
 
-def obter_quadra_do_dono(db: Session, quadra_id: int, dono: Usuario) -> Quadra:
-    """Quadra que só o próprio dono pode editar (tarefa 68)."""
+def obter_quadra_do_dono(
+    db: Session,
+    quadra_id: int,
+    dono: Usuario,
+    mensagem: str = "Você não pode alterar uma quadra de outro proprietário.",
+) -> Quadra:
+    """Quadra que só o próprio dono pode editar (tarefa 68) ou cujas reservas só ele pode
+    consultar (tarefa 18)."""
     quadra = obter_quadra(db, quadra_id)
     if quadra.dono_id != dono.id:
-        raise AcessoNegadoError("Você não pode alterar uma quadra de outro proprietário.")
+        raise AcessoNegadoError(mensagem)
     return quadra
 
 

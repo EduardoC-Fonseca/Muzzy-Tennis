@@ -153,3 +153,21 @@ class PagamentoPublico(BaseModel):
 class PagamentoRealizado(BaseModel):
     pagamento: PagamentoPublico
     reserva: ReservaPublica
+
+
+class ReservaDetalhada(ReservaPublica):
+    """Resposta de GET /reservas/{codigo} (tarefas 18 e 49): a reserva com os pagamentos, o
+    cancelamento e se ela ainda pode ser cancelada."""
+
+    pagamentos: list[PagamentoPublico] = Field(
+        description="Tentativas de pagamento, da mais antiga"
+    )
+    cancelamento: CancelamentoPublico | None = Field(
+        description="Preenchido se a reserva foi cancelada ou expirou"
+    )
+    cancelamento_permitido: bool = Field(
+        description="Se o cliente ainda pode cancelar (mesma regra de POST .../cancelamento)"
+    )
+    cancelamento_ate: DataHora | None = Field(
+        description="Reserva confirmada: limite para cancelar com estorno (24 horas antes)"
+    )

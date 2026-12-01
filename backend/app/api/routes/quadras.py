@@ -1,10 +1,11 @@
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 
 from app.api.deps import DbSession, UsuarioAtual, UsuarioOpcional, exigir_papel
 from app.core.config import settings
-from app.models import PapelUsuario, TipoPiso, Usuario
+from app.models import PapelUsuario, StatusReserva, TipoPiso, Usuario
 from app.schemas.common import Pagina
 from app.schemas.quadra import (
     FotoQuadraPublica,
@@ -14,7 +15,8 @@ from app.schemas.quadra import (
     QuadraResumo,
     UploadFotosResposta,
 )
-from app.services import quadra_service
+from app.schemas.reserva import ReservaPublica
+from app.services import quadra_service, reserva_service
 from app.services.quadra_service import ArquivoEnviado
 
 router = APIRouter(prefix="/quadras", tags=["Quadras"])
@@ -83,6 +85,53 @@ def listar_minhas_quadras(
     return _pagina(quadras, total, pagina, por_pagina)
 
 
+StatusReservaParam = Annotated[
+    list[StatusReserva] | None,
+    Query(description="Um ou mais status (repita o parâmetro); sem ele, todos"),
+]
+DataInicioParam = Annotated[date | None, Query(description="Horários a partir desta data")]
+DataFimParam = Annotated[date | None, Query(description="Horários até esta data (inclusive)")]
+
+
+def _listar_reservas(db, dono, quadra_id, status, data_inicio, data_fim, pagina, por_pagina):
+    reservas, total = reserva_service.listar_reservas_do_dono(
+        db,
+        dono,
+        quadra_id=quadra_id,
+        status=status,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+        pagina=pagina,
+        por_pagina=por_pagina,
+    )
+    itens = [ReservaPublica.model_validate(r) for r in reservas]
+    return Pagina[ReservaPublica].montar(itens, total, pagina, por_pagina)
+
+
+@router.get(
+    "/minhas/reservas",
+    response_model=Pagina[ReservaPublica],
+    summary="Reservas de todas as quadras do dono autenticado",
+)
+def listar_reservas_das_minhas_quadras(
+    db: DbSession,
+    dono: DonoAtual,
+    status: StatusReservaParam = None,
+    data_inicio: DataInicioParam = None,
+    data_fim: DataFimParam = None,
+    pagina: PaginaParam = 1,
+    por_pagina: PorPaginaParam = 20,
+) -> Pagina[ReservaPublica]:
+    """Reservas das quadras do dono (RF04, HU04), com os dados do cliente, a quadra, a data e o
+    horário. Ordenadas pela data e hora do horário. Para ver só as próximas, envie
+    ``data_inicio`` com a data de hoje.
+
+    Erros: ``401``, ``403 ACESSO_NEGADO`` (quem não é dono de quadra) e
+    ``422 PERIODO_INVALIDO``.
+    """
+    return _listar_reservas(db, dono, None, status, data_inicio, data_fim, pagina, por_pagina)
+
+
 @router.get("/{quadra_id}", response_model=QuadraPublica, summary="Detalhes da quadra (público)")
 def obter_quadra(quadra_id: int, db: DbSession, usuario: UsuarioOpcional) -> QuadraPublica:
     """Dados completos e todas as fotos. Quadra inativa só aparece para o dono e o
@@ -113,6 +162,35 @@ def criar_quadra(dados: QuadraCriar, db: DbSession, dono: DonoAtual) -> QuadraPu
     """Cria a quadra do proprietário autenticado. As fotos são enviadas em seguida, em
     ``POST /quadras/{id}/fotos``."""
     return QuadraPublica.model_validate(quadra_service.criar_quadra(db, dono, dados))
+
+
+@router.get(
+    "/{quadra_id}/reservas",
+    response_model=Pagina[ReservaPublica],
+    summary="Reservas de uma quadra (dono da quadra)",
+)
+def listar_reservas_da_quadra(
+    quadra_id: int,
+    db: DbSession,
+    dono: DonoAtual,
+    status: StatusReservaParam = None,
+    data_inicio: DataInicioParam = None,
+    data_fim: DataFimParam = None,
+    pagina: PaginaParam = 1,
+    por_pagina: PorPaginaParam = 20,
+) -> Pagina[ReservaPublica]:
+    """Como ``GET /quadras/minhas/reservas``, só para a quadra informada (RF04, HU04).
+
+    Erros: ``401``, ``403 ACESSO_NEGADO`` (quadra de outro dono), ``404 QUADRA_NAO_ENCONTRADA``
+    e ``422 PERIODO_INVALIDO``.
+    """
+    quadra_service.obter_quadra_do_dono(
+        db,
+        quadra_id,
+        dono,
+        "Você não pode consultar as reservas de uma quadra de outro proprietário.",
+    )
+    return _listar_reservas(db, dono, quadra_id, status, data_inicio, data_fim, pagina, por_pagina)
 
 
 @router.patch(

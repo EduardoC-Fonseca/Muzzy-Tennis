@@ -8,16 +8,20 @@ ninguém mais o reserve enquanto o cliente paga. O prazo para pagar fica em ``ex
 ``confirmada``; vencido o prazo, ``expirada``, e o horário volta a ficar livre (CT03). Quem
 expira as reservas vencidas é a rotina ``expirar_reservas_vencidas`` (tarefa 53), executada
 periodicamente pela API (``app.core.agendador``) ou pelo script ``app.scripts.expirar_reservas``.
+
+Consulta (tarefas 18 e 49): o cliente consulta a reserva pelo código; o dono lista as reservas
+das suas quadras.
 """
 
 import secrets
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from pydantic import TypeAdapter
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.core.exceptions import (
@@ -34,6 +38,7 @@ from app.models import (
     HorarioQuadra,
     Pagamento,
     PapelUsuario,
+    Quadra,
     Reserva,
     StatusHorario,
     StatusPagamento,
@@ -367,3 +372,82 @@ def cancelar_reserva(db: Session, codigo: str, dados: CancelamentoCriar) -> Rese
         estorno_service.processar_estorno(db, estorno.id)
     db.refresh(cancelamento)
     return reserva
+
+
+# --- Consulta (tarefas 18 e 49) --------------------------------------------------------------
+
+
+def consultar_reserva(db: Session, codigo: str) -> Reserva:
+    """A reserva pelo código recebido por e-mail, com pagamentos e cancelamento.
+
+    Se o prazo de pagamento já venceu e a rotina de expiração ainda não passou, a reserva é
+    expirada aqui, para o cliente ver a situação real.
+    """
+    reserva = obter_reserva_por_codigo(db, codigo, travar=True)
+    if prazo_de_pagamento_vencido(reserva):
+        expirar_reserva(reserva)
+    db.commit()
+    return reserva
+
+
+def limite_para_cancelar(reserva: Reserva) -> datetime | None:
+    """Até quando a reserva confirmada pode ser cancelada com estorno (data e hora locais, com o
+    fuso). ``None`` para os outros status."""
+    if reserva.status != StatusReserva.CONFIRMADA:
+        return None
+    horario = reserva.horario
+    inicio = datetime.combine(horario.data, horario.hora_inicio)
+    limite = inicio - timedelta(hours=settings.cancelamento_antecedencia_horas)
+    return limite.replace(tzinfo=ZoneInfo(settings.fuso_horario))
+
+
+def cancelamento_permitido(reserva: Reserva) -> bool:
+    """Mesma regra de ``cancelar_reserva``: aguardando pagamento, a qualquer momento;
+    confirmada, só com a antecedência mínima (CT05/CT06)."""
+    if reserva.status == StatusReserva.AGUARDANDO_PAGAMENTO:
+        return not prazo_de_pagamento_vencido(reserva)
+    if reserva.status == StatusReserva.CONFIRMADA:
+        return dentro_do_prazo_de_cancelamento(reserva.horario)
+    return False
+
+
+def listar_reservas_do_dono(
+    db: Session,
+    dono: Usuario,
+    *,
+    pagina: int,
+    por_pagina: int,
+    quadra_id: int | None = None,
+    status: list[StatusReserva] | None = None,
+    data_inicio: date | None = None,
+    data_fim: date | None = None,
+) -> tuple[list[Reserva], int]:
+    """Reservas das quadras do dono (todas ou só a ``quadra_id``), ordenadas pela data e hora do
+    horário. ``data_inicio`` e ``data_fim`` filtram pela data do horário (inclusive)."""
+    if data_inicio and data_fim and data_inicio > data_fim:
+        raise RegraNegocioError(
+            "A data inicial deve ser anterior ou igual à data final.", code="PERIODO_INVALIDO"
+        )
+    filtros = [Quadra.dono_id == dono.id]
+    if quadra_id is not None:
+        filtros.append(Reserva.quadra_id == quadra_id)
+    if status:
+        filtros.append(Reserva.status.in_(status))
+    if data_inicio:
+        filtros.append(HorarioQuadra.data >= data_inicio)
+    if data_fim:
+        filtros.append(HorarioQuadra.data <= data_fim)
+
+    base = select(Reserva).join(Reserva.quadra).join(Reserva.horario).where(*filtros)
+    total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    reservas = db.scalars(
+        base.options(
+            selectinload(Reserva.quadra),
+            selectinload(Reserva.horario),
+            selectinload(Reserva.cliente),
+        )
+        .order_by(HorarioQuadra.data, HorarioQuadra.hora_inicio, Reserva.id)
+        .limit(por_pagina)
+        .offset((pagina - 1) * por_pagina)
+    ).all()
+    return list(reservas), total

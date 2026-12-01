@@ -1,5 +1,5 @@
 """Reservas do cliente, sem login: criação (tarefa 14), pagamento (tarefa 15) e cancelamento
-(tarefa 16), com e-mails ao cliente (tarefa 69). Consulta: tarefas 18 e 49."""
+(tarefa 16), com e-mails ao cliente (tarefa 69), e consulta pelo código (tarefas 18 e 49)."""
 
 from fastapi import APIRouter, BackgroundTasks, status
 
@@ -13,11 +13,26 @@ from app.schemas.reserva import (
     PagamentoPublico,
     PagamentoRealizado,
     ReservaCriar,
+    ReservaDetalhada,
     ReservaPublica,
 )
 from app.services import notificacao, reserva_service
 
 router = APIRouter(prefix="/reservas", tags=["Reservas"])
+
+
+def _cancelamento_publico(reserva) -> CancelamentoPublico | None:
+    cancelamento = reserva.cancelamento
+    if cancelamento is None:
+        return None
+    return CancelamentoPublico(
+        motivo=cancelamento.motivo,
+        dentro_regra_24h=cancelamento.dentro_regra_24h,
+        percentual_estorno=cancelamento.percentual_estorno,
+        valor_estorno=reserva_service.valor_do_estorno(reserva),
+        cancelado_em=cancelamento.cancelado_em,
+        estornos=[EstornoPublico.model_validate(e) for e in cancelamento.estornos],
+    )
 
 
 @router.post(
@@ -95,15 +110,33 @@ def cancelar_reserva(
     """
     reserva = reserva_service.cancelar_reserva(db, codigo, dados)
     tarefas.add_task(notificacao.enviar_email, notificacao.aviso_de_cancelamento_ao_dono(reserva))
-    cancelamento = reserva.cancelamento
     return CancelamentoRealizado(
-        cancelamento=CancelamentoPublico(
-            motivo=cancelamento.motivo,
-            dentro_regra_24h=cancelamento.dentro_regra_24h,
-            percentual_estorno=cancelamento.percentual_estorno,
-            valor_estorno=reserva_service.valor_do_estorno(reserva),
-            cancelado_em=cancelamento.cancelado_em,
-            estornos=[EstornoPublico.model_validate(e) for e in cancelamento.estornos],
-        ),
+        cancelamento=_cancelamento_publico(reserva),
         reserva=ReservaPublica.model_validate(reserva),
+    )
+
+
+@router.get(
+    "/{codigo}",
+    response_model=ReservaDetalhada,
+    summary="Consultar a reserva pelo código (cliente, sem login)",
+)
+def consultar_reserva(codigo: str, db: DbSession) -> ReservaDetalhada:
+    """O cliente consulta a reserva pelo ``codigo`` recebido por e-mail (tarefas 18 e 49), sem
+    login e sem diferenciar maiúsculas. Traz os dados da reserva, os pagamentos, o cancelamento
+    (com os estornos) e se ainda dá para cancelar (``cancelamento_permitido`` e
+    ``cancelamento_ate``). Reserva com o prazo de pagamento vencido já aparece ``expirada``.
+
+    Erros: ``404 RESERVA_NAO_ENCONTRADA``.
+    """
+    reserva = reserva_service.consultar_reserva(db, codigo)
+    return ReservaDetalhada(
+        **ReservaPublica.model_validate(reserva).model_dump(),
+        pagamentos=[
+            PagamentoPublico.model_validate(p)
+            for p in sorted(reserva.pagamentos, key=lambda p: (p.criado_em, p.id))
+        ],
+        cancelamento=_cancelamento_publico(reserva),
+        cancelamento_permitido=reserva_service.cancelamento_permitido(reserva),
+        cancelamento_ate=reserva_service.limite_para_cancelar(reserva),
     )
