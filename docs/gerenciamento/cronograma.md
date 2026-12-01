@@ -62,6 +62,8 @@
 | 55 | Implementar controle de acesso para restringir o gerenciamento de usuários ao administrador | 04/11 | 04/11 | 19 | ✅ dependência de administrador no roteador `/usuarios` |
 | 24 | Implementar criação da avaliação vinculada à reserva e à quadra, incluindo validação da reserva concluída, nota de 1 a 5 estrelas e comentário de até 300 caracteres | 11/11 | 12/11 | 14 | ✅ `POST /reservas/{codigo}/avaliacao` (com a conclusão da reserva ao fim do horário) |
 | 25 | Implementar consulta das avaliações e cálculo/atualização da nota média da quadra | 13/11 | 13/11 | 24 | ✅ `GET /quadras/{quadra_id}/avaliacoes` |
+
+// Tarefas previstas posteriormente e adicionadas ao cronograma:
 | 68 | Implementar edição dos dados da quadra pelo dono *(tarefa adicionada; não consta no PDF/`.gan`)* | 29/11 | 29/11 | 12, 13 | ✅ `PATCH /quadras/{id}` |
 | 69 | Implementar envio de e-mail ao cliente com a confirmação da reserva, o código da reserva e o link de acesso ao cancelamento *(tarefa adicionada; não consta no PDF/`.gan`)* | 29/11 | 29/11 | 14, 15, 16 | ✅ e-mails na criação e no pagamento |
 
