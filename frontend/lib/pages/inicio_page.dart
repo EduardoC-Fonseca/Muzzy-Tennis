@@ -3,6 +3,7 @@ import 'package:muzzi_tennis/core/app_theme.dart';
 import 'package:muzzi_tennis/widgets/app_footer.dart';
 import 'package:muzzi_tennis/widgets/app_navbar.dart';
 import 'package:muzzi_tennis/widgets/como_funciona_section.dart';
+import 'package:muzzi_tennis/widgets/consulta_reserva_section.dart';
 import 'package:muzzi_tennis/widgets/hero_section.dart';
 import 'package:muzzi_tennis/widgets/sobre_nos_section.dart';
 
@@ -113,9 +114,14 @@ class InicioPage extends StatelessWidget {
                 final alturaMinima = constraints.maxWidth >= 1250 ? 690.0 : 620.0;
                 final alturaHero = constraints.maxHeight > alturaMinima ? constraints.maxHeight : alturaMinima;
                 return SingleChildScrollView(
-                  child: SizedBox(
-                    height: alturaHero,
-                    child: const HeroSection(),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: alturaHero,
+                        child: const HeroSection(),
+                      ),
+                      const ConsultaReservaSection(),
+                    ],
                   ),
                 );
               },

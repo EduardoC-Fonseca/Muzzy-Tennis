@@ -1,13 +1,49 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
 import 'package:muzzi_tennis/pages/cadastro_login_page.dart';
 import 'package:muzzi_tennis/pages/cadastro_quadras_page.dart';
+import 'package:muzzi_tennis/pages/cancelamento_reserva_page.dart';
 import 'package:muzzi_tennis/pages/inicio_page.dart';
 import 'package:muzzi_tennis/pages/login_page.dart';
 import 'package:muzzi_tennis/pages/quadras_page.dart';
 import 'package:muzzi_tennis/services/auth_session.dart';
 import 'package:muzzi_tennis/widgets/admin_route_guard.dart';
   import 'package:muzzi_tennis/widgets/minhas_quadras_guard.dart';
+
+/// Rota do cancelamento de reserva, aberta só pelo link do e-mail:
+/// `/#/cancelar-reserva?codigo=`.
+Route<dynamic>? gerarRota(RouteSettings settings) {
+  final uri = Uri.parse(settings.name ?? '/');
+
+  if (uri.path == '/cancelar-reserva') {
+    final codigo = (uri.queryParameters['codigo'] ?? '').trim();
+    if (codigo.isNotEmpty) {
+      return MaterialPageRoute(
+        settings: settings,
+        builder: (_) => CancelamentoReservaPage(codigo: codigo),
+      );
+    }
+  }
+  return MaterialPageRoute(
+    settings: settings,
+    builder: (_) => const InicioPage(),
+  );
+}
+
+/// Rota inicial. Com a estratégia de hash, só o que vem depois do `#` vira rota; uma URL
+/// como `/cancelar-reserva?codigo=...` (sem `#`) cairia na página inicial, então o caminho
+/// é aproveitado quando o hash está vazio.
+String rotaInicial({Uri? base, String? padrao}) {
+  final url = base ?? Uri.base;
+  final rota = padrao ?? PlatformDispatcher.instance.defaultRouteName;
+  final semHash = rota.isEmpty || rota == '/';
+  if (semHash && url.path != '/' && url.path.isNotEmpty) {
+    return url.hasQuery ? '${url.path}?${url.query}' : url.path;
+  }
+  return rota;
+}
 
 void main() {
   runApp(const MuzziTennisApp());
@@ -68,6 +104,8 @@ class _MuzziTennisAppState extends State<MuzziTennisApp> {
       },
 
       home: const InicioPage(),
+      initialRoute: rotaInicial(),
+      onGenerateRoute: gerarRota,
       routes: {
         '/quadras': (context) => const QuadrasPage(),
         '/cadastro-quadras': (context) => const CadastroQuadrasPage(),
