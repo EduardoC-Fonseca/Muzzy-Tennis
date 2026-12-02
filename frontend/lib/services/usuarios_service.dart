@@ -7,6 +7,7 @@ class UsuariosService {
     final parametros = <String, String>{
       'pagina': pagina.toString(),
       'por_pagina': porPagina.toString(),
+      'somente_contas': 'true',
     };
 
     if (nome.trim().isNotEmpty) {

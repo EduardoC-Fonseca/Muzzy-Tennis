@@ -23,6 +23,7 @@ def listar_usuarios(
     nome: str | None = None,
     email: str | None = None,
     papel: PapelUsuario | None = None,
+    somente_contas: bool = False,
     ativo: bool | None = None,
 ) -> tuple[list[Usuario], int]:
     """Todos os usuários (administradores, donos de quadra e clientes, ativos e inativos),
@@ -37,6 +38,15 @@ def listar_usuarios(
         filtros.append(_contem(Usuario.email, email.strip()))
     if papel is not None:
         filtros.append(Usuario.papel == papel)
+    if somente_contas:
+        filtros.append(
+            Usuario.papel.in_(
+                (
+                    PapelUsuario.ADMINISTRADOR,
+                    PapelUsuario.DONO_QUADRA,
+                )
+            )
+        )    
     if ativo is not None:
         filtros.append(Usuario.status.is_(ativo))
 

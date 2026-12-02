@@ -35,6 +35,7 @@ def listar_usuarios(
     ] = None,
     email: Annotated[str | None, Query(max_length=150, description="Parte do e-mail")] = None,
     papel: Annotated[PapelUsuario | None, Query(description="Só usuários deste papel")] = None,
+    somente_contas: Annotated[bool, Query(description="Apenas administradores e donos de quadra")] = False,
     status: Annotated[
         bool | None, Query(description="true: só ativos; false: só inativos; sem ele, todos")
     ] = None,
@@ -55,6 +56,7 @@ def listar_usuarios(
         nome=nome,
         email=email,
         papel=papel,
+        somente_contas=somente_contas,
         ativo=status,
         pagina=pagina,
         por_pagina=por_pagina,
