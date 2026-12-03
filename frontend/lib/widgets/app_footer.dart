@@ -62,7 +62,7 @@ class AppFooter extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: AppTheme.textoCinza,
+                  overlayColor: Colors.transparent,
                 ),
                 child: Text(
                   'Sobre nós',
@@ -75,10 +75,10 @@ class AppFooter extends StatelessWidget {
               TextButton(
                 onPressed: onComoFunciona,
                 style: TextButton.styleFrom(
-                  foregroundColor: AppTheme.textoCinza,
                   padding: EdgeInsets.zero,
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: AppTheme.textoCinza,
                   overlayColor: Colors.transparent,
                 ),
                 child: Text(
