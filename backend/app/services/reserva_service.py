@@ -601,12 +601,12 @@ def cancelamento_permitido(reserva: Reserva) -> bool:
     return False
 
 
-def listar_reservas_do_dono(
+def _listar_reservas_filtradas(
     db: Session,
-    dono: Usuario,
     *,
     pagina: int,
     por_pagina: int,
+    dono_id: int | None = None,
     nome_quadra: str | None = None,
     status: list[StatusReserva] | None = None,
     data_inicio: date | None = None,
@@ -619,7 +619,10 @@ def listar_reservas_do_dono(
         raise RegraNegocioError(
             "A data inicial deve ser anterior ou igual à data final.", code="PERIODO_INVALIDO"
         )
-    filtros = [Quadra.dono_id == dono.id]
+    filtros = []
+
+    if dono_id is not None:
+        filtros.append(Quadra.dono_id == dono_id)
     for palavra in (nome_quadra or "").split():
         filtros.append(Quadra.nome.ilike(f"%{escapar_like(palavra)}%", escape="\\"))
     if status:
@@ -642,3 +645,49 @@ def listar_reservas_do_dono(
         .offset((pagina - 1) * por_pagina)
     ).all()
     return list(reservas), total
+
+def listar_reservas_do_dono(
+    db: Session,
+    dono: Usuario,
+    *,
+    pagina: int,
+    por_pagina: int,
+    nome_quadra: str | None = None,
+    status: list[StatusReserva] | None = None,
+    data_inicio: date | None = None,
+    data_fim: date | None = None,
+) -> tuple[list[Reserva], int]:
+    """Lista exclusivamente as reservas das quadras do proprietário."""
+
+    return _listar_reservas_filtradas(
+        db,
+        dono_id=dono.id,
+        pagina=pagina,
+        por_pagina=por_pagina,
+        nome_quadra=nome_quadra,
+        status=status,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+    )
+
+def listar_reservas_admin(
+    db: Session,
+    *,
+    pagina: int,
+    por_pagina: int,
+    nome_quadra: str | None = None,
+    status: list[StatusReserva] | None = None,
+    data_inicio: date | None = None,
+    data_fim: date | None = None,
+) -> tuple[list[Reserva], int]:
+    """Lista as reservas de todas as quadras para uso administrativo."""
+
+    return _listar_reservas_filtradas(
+        db,
+        pagina=pagina,
+        por_pagina=por_pagina,
+        nome_quadra=nome_quadra,
+        status=status,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+    )

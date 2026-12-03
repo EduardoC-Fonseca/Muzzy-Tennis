@@ -4,6 +4,7 @@ import 'package:muzzi_tennis/core/app_theme.dart';
 import 'package:muzzi_tennis/services/usuarios_service.dart';
 import 'package:muzzi_tennis/widgets/app_navbar.dart';
 import 'package:muzzi_tennis/services/auth_session.dart';
+import 'package:muzzi_tennis/services/admin_reservas_service.dart';
 
 class AdminPage extends StatefulWidget {
   const AdminPage({super.key});
@@ -14,13 +15,23 @@ class AdminPage extends StatefulWidget {
 
 class _AdminPageState extends State<AdminPage> {
   final UsuariosService _servico = UsuariosService();
+  final AdminReservasService _servicoReservas = AdminReservasService();
   final TextEditingController _nomeController = TextEditingController();
+  final TextEditingController _nomeQuadraController = TextEditingController();
+  final TextEditingController _dataInicioReservasController = TextEditingController();
+  final TextEditingController _dataFimReservasController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
+
+  Future<Map<String, dynamic>>? _consultaReservas;
+
 
   late Future<Map<String, dynamic>> _consulta;
   String _papel = 'todos';
   String _situacao = 'todos';
   int _pagina = 1;
+  int _paginaReservas = 1;
+  bool _abaReservas = false;
+  String _statusReserva = 'todos';
 
   @override
   void initState() {
@@ -32,6 +43,9 @@ class _AdminPageState extends State<AdminPage> {
   void dispose() {
     _nomeController.dispose();
     _emailController.dispose();
+    _nomeQuadraController.dispose();
+    _dataInicioReservasController.dispose();
+    _dataFimReservasController.dispose();
     super.dispose();
   }
 
@@ -237,7 +251,6 @@ class _AdminPageState extends State<AdminPage> {
     return switch (papel?.toString()) {
       'administrador' => 'Administrador',
       'dono_quadra' => 'Proprietário',
-      'cliente' => 'Cliente',
       _ => 'Não informado',
     };
   }
@@ -471,6 +484,362 @@ class _AdminPageState extends State<AdminPage> {
     );
   }
 
+  String? _dataReservaParaApi(String texto) {
+    if (texto.trim().isEmpty) return null;
+
+    final partes = texto.split('/');
+
+    if (partes.length != 3) return null;
+
+    final dia = partes[0];
+    final mes = partes[1];
+    final ano = partes[2];
+
+    return '$ano-$mes-$dia';
+  }
+
+  void _consultarReservas({int pagina = 1}) {
+    final dataInicio = _dataReservaParaApi(
+      _dataInicioReservasController.text,
+    );
+
+    final dataFim = _dataReservaParaApi(
+      _dataFimReservasController.text,
+    );
+
+    if (dataInicio != null &&
+        dataFim != null &&
+        dataInicio.compareTo(dataFim) > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('A data inicial não pode ser posterior à data final.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _paginaReservas = pagina;
+
+      _consultaReservas = _servicoReservas.listarReservas(
+        nome: _nomeQuadraController.text,
+        status: _statusReserva == 'todos' ? null : _statusReserva,
+        dataInicio: dataInicio,
+        dataFim: dataFim,
+        pagina: pagina,
+        porPagina: 20,
+      );
+    });
+  }
+
+  Future<void> _selecionarDataReserva(TextEditingController controller) async {
+    final dataSelecionada = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      helpText: 'SELECIONE UMA DATA',
+      cancelText: 'CANCELAR',
+      confirmText: 'CONFIRMAR',
+    );
+
+    if (dataSelecionada == null || !mounted) return;
+
+    final dia = dataSelecionada.day.toString().padLeft(2, '0');
+    final mes = dataSelecionada.month.toString().padLeft(2, '0');
+    final ano = dataSelecionada.year;
+
+    setState(() {
+      controller.text = '$dia/$mes/$ano';
+    });
+  }
+
+  Widget _filtrosReservas() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.superficiePreta,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.bordaPreta),
+      ),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: 240,
+            child: TextField(
+              controller: _nomeQuadraController,
+              onSubmitted: (_) => _consultarReservas(),
+              style: GoogleFonts.barlow(
+                color: AppTheme.textoBranco,
+              ),
+              decoration: _decoracao('Pesquisar quadra').copyWith(
+                labelText: 'Nome da quadra',
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 210,
+            child: DropdownButtonFormField<String>(
+              key: ValueKey('status-reserva-$_statusReserva'),
+              initialValue: _statusReserva,
+              dropdownColor: AppTheme.superficiePreta,
+              isExpanded: true,
+              decoration: _decoracao('Situação').copyWith(
+                labelText: 'Situação',
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'todos',
+                  child: Text('Todas'),
+                ),
+                DropdownMenuItem(
+                  value: 'aguardando_pagamento',
+                  child: Text('Aguardando pagamento'),
+                ),
+                DropdownMenuItem(
+                  value: 'confirmada',
+                  child: Text('Confirmada'),
+                ),
+                DropdownMenuItem(
+                  value: 'cancelada',
+                  child: Text('Cancelada'),
+                ),
+                DropdownMenuItem(
+                  value: 'expirada',
+                  child: Text('Expirada'),
+                ),
+                DropdownMenuItem(
+                  value: 'concluida',
+                  child: Text('Concluída'),
+                ),
+              ],
+              onChanged: (valor) {
+                if (valor != null) {
+                  setState(() => _statusReserva = valor);
+                }
+              },
+            ),
+          ),
+          SizedBox(
+            width: 180,
+            child: TextField(
+              controller: _dataInicioReservasController,
+              readOnly: true,
+              onTap: () => _selecionarDataReserva(
+                _dataInicioReservasController,
+              ),
+              style: GoogleFonts.barlow(
+                color: AppTheme.textoBranco,
+              ),
+              decoration: _decoracao('Data inicial').copyWith(
+                labelText: 'Data inicial',
+                hintText: 'dd/mm/aaaa',
+                suffixIcon: const Icon(
+                  Icons.calendar_month_outlined,
+                  color: AppTheme.textoCinza,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 180,
+            child: TextField(
+              controller: _dataFimReservasController,
+              readOnly: true,
+              onTap: () => _selecionarDataReserva(
+                _dataFimReservasController,
+              ),
+              style: GoogleFonts.barlow(
+                color: AppTheme.textoBranco,
+              ),
+              decoration: _decoracao('Data final').copyWith(
+                labelText: 'Data final',
+                hintText: 'dd/mm/aaaa',
+                suffixIcon: const Icon(
+                  Icons.calendar_month_outlined,
+                  color: AppTheme.textoCinza,
+                ),
+              ),
+            ),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => _consultarReservas(),
+            icon: const Icon(Icons.search_rounded),
+            label: const Text('PESQUISAR'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.verdeMuzziTennis,
+              foregroundColor: AppTheme.fundoPreto,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 17,
+              ),
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: () {
+              _nomeQuadraController.clear();
+              _dataInicioReservasController.clear();
+              _dataFimReservasController.clear();
+
+              setState(() {
+                _statusReserva = 'todos';
+              });
+
+              _consultarReservas();
+            },
+            icon: const Icon(Icons.filter_alt_off_outlined),
+            label: const Text('LIMPAR'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.textoBranco,
+              side: const BorderSide(color: AppTheme.bordaPreta),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 17,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _conteudoReservas() {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _consultaReservas,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Padding(
+            padding: EdgeInsets.all(48),
+            child: Center(
+              child: CircularProgressIndicator(
+                color: AppTheme.verdeMuzziTennis,
+              ),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              snapshot.error.toString().replaceFirst('Exception: ', ''),
+              style: GoogleFonts.barlow(
+                color: AppTheme.laranjaOcupado,
+              ),
+            ),
+          );
+        }
+
+        final dados = snapshot.data;
+        if (dados == null) {
+          return const SizedBox.shrink();
+        }
+
+        final total = dados['total'] as int;
+
+        final reservas = (dados['itens'] as List)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+
+        final totalPaginas = dados['total_paginas'] as int;  
+
+          return Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppTheme.superficiePreta,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.bordaPreta),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'RESERVAS CADASTRADAS',
+                          style: GoogleFonts.barlowCondensed(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textoBranco,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${dados['total']} encontrada(s)',
+                        style: GoogleFonts.barlow(
+                          color: AppTheme.textoCinza,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      IconButton(
+                        tooltip: 'Atualizar reservas',
+                          onPressed: () => _consultarReservas(
+                            pagina: _paginaReservas,
+                          ),
+                        icon: const Icon(
+                          Icons.refresh_rounded,
+                          color: AppTheme.verdeMuzziTennis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: AppTheme.bordaPreta),
+                if (reservas.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(48),
+                    child: Text(
+                      'Nenhuma reserva cadastrada.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.barlow(
+                        color: AppTheme.textoCinza,
+                      ),
+                    ),
+                  )
+                else
+                  _tabelaReservas(reservas),
+
+                const Divider(height: 1, color: AppTheme.bordaPreta),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      IconButton(
+                        tooltip: 'Página anterior',
+                        onPressed: _paginaReservas > 1 ? () => _consultarReservas(pagina: _paginaReservas - 1) : null,
+                        icon: const Icon(Icons.chevron_left_rounded),
+                      ),
+                      Text(
+                        'Página $_paginaReservas de ${totalPaginas == 0 ? 1 : totalPaginas}',
+                        style: GoogleFonts.barlow(
+                          color: AppTheme.textoBranco,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Próxima página',
+                        onPressed: _paginaReservas < totalPaginas ? () => _consultarReservas(pagina: _paginaReservas + 1) : null,
+                        icon: const Icon(Icons.chevron_right_rounded),
+                      ),
+                    ],
+                  ),
+                ),  
+              ],
+            ),
+          );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -482,7 +851,7 @@ class _AdminPageState extends State<AdminPage> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(48, 24, 48, 40),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
                     'ÁREA ADMINISTRATIVA',
@@ -495,7 +864,7 @@ class _AdminPageState extends State<AdminPage> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'GERENCIAMENTO DE USUÁRIOS',
+                    _abaReservas ? 'GERENCIAMENTO DE RESERVAS' : 'GERENCIAMENTO DE USUÁRIOS',
                     style: GoogleFonts.barlowCondensed(
                       fontSize: 48,
                       fontWeight: FontWeight.w900,
@@ -504,22 +873,132 @@ class _AdminPageState extends State<AdminPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Consulte e filtre os usuários cadastrados no Muzzi Tennis.',
+                    _abaReservas ? 'Consulte e acompanhe as reservas realizadas nas quadras.' : 'Consulte e filtre os usuários cadastrados no Muzzi Tennis.',
                     style: GoogleFonts.barlow(
                       fontSize: 16,
                       color: AppTheme.textoCinza,
                     ),
                   ),
                   const SizedBox(height: 24),
-                  _filtros(),
-                  const SizedBox(height: 20),
-                  _conteudo(),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      OutlinedButton(
+                        onPressed: () {
+                          setState(() => _abaReservas = false);
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _abaReservas ? AppTheme.textoBranco : AppTheme.verdeMuzziTennis,
+                          side: BorderSide(
+                            color: _abaReservas ? AppTheme.bordaPreta : AppTheme.verdeMuzziTennis,
+                          ),
+                        ),
+                        child: const Text('USUÁRIOS'),
+                      ),
+                      OutlinedButton(
+                        onPressed: () {
+                          setState(() {
+                            _abaReservas = true;
+                            _consultaReservas ??= _servicoReservas.listarReservas();
+                          });
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _abaReservas ? AppTheme.verdeMuzziTennis : AppTheme.textoBranco,
+                          side: BorderSide(
+                            color: _abaReservas ? AppTheme.verdeMuzziTennis : AppTheme.bordaPreta,
+                          ),
+                        ),
+                        child: const Text('RESERVAS'),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  if (!_abaReservas) ...[
+                    _filtros(),
+                    const SizedBox(height: 20),
+                    _conteudo(),
+                  ] else ...[
+                    _filtrosReservas(),
+                    const SizedBox(height: 20),
+                    _conteudoReservas(),
+                  ],
                 ],
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _tabelaReservas(List<Map<String, dynamic>> reservas) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: DataTable(
+              columnSpacing: 24,
+              dataRowMinHeight: 60,
+              dataRowMaxHeight: 76,
+              headingTextStyle: GoogleFonts.barlowCondensed(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.verdeMuzziTennis,
+              ),
+              columns: const [
+                DataColumn(label: Text('CÓDIGO')),
+                DataColumn(label: Text('QUADRA')),
+                DataColumn(label: Text('DATA')),
+                DataColumn(label: Text('HORÁRIO')),
+                DataColumn(label: Text('SITUAÇÃO')),
+                DataColumn(label: Text('VALOR')),
+              ],
+              rows: reservas.map((reserva) {
+                final quadra = reserva['quadra'] as Map<String, dynamic>;
+                final horario = reserva['horario'] as Map<String, dynamic>;
+
+                final inicio = horario['hora_inicio'].toString();
+                final fim = horario['hora_fim'].toString();
+
+                final horarioLegivel =
+                    '${inicio.substring(0, 5)} - ${fim.substring(0, 5)}';
+
+                final valor = num.tryParse(
+                  reserva['valor_total'].toString(),
+                );
+
+                final valorLegivel = valor == null ? '—' : 'R\$ ${valor.toStringAsFixed(2).replaceAll('.', ',')}';
+
+                final situacao = reserva['status']
+                    .toString()
+                    .replaceAll('_', ' ')
+                    .toUpperCase();
+
+                return DataRow(
+                  cells: [
+                    DataCell(_celulaTexto(reserva['codigo'], largura: 160)),
+                    DataCell(_celulaTexto(quadra['nome'], largura: 200)),
+                    DataCell(
+                      _celulaTexto(
+                        _dataLegivel(horario['data']),
+                        largura: 100,
+                      ),
+                    ),
+                    DataCell(_celulaTexto(horarioLegivel, largura: 125)),
+                    DataCell(_celulaTexto(situacao, largura: 180)),
+                    DataCell(_celulaTexto(valorLegivel, largura: 110)),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
+        );
+      },
     );
   }
 }
