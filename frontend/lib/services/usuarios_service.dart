@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'auth_service.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -85,5 +86,53 @@ class UsuariosService {
       'por_pagina': dados['por_pagina'],
       'total_paginas': dados['total_paginas'],
     };
+  }
+
+  Future<Map<String, dynamic>> alterarStatusUsuario({required int usuarioId, required bool ativo}) async {
+    final tokenCsrf = await AuthService().obterTokenCsrf();
+    final url = Uri.base.resolve('/api/usuarios/$usuarioId/status');
+
+    final resposta = await http
+        .patch(
+          url,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': tokenCsrf,
+          },
+          body: jsonEncode({'status': ativo}),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (resposta.statusCode == 401) {
+      throw Exception('Sua sessão expirou. Faça login novamente.');
+    }
+
+    if (resposta.statusCode == 403) {
+      throw Exception('Você não possui permissão para alterar este usuário.');
+    }
+
+    if (resposta.statusCode == 404) {
+      throw Exception('Usuário não encontrado.');
+    }
+
+    if (resposta.statusCode == 422) {
+      throw Exception('Não foi possível alterar o status. Verifique se você está tentando desativar sua própria conta.',
+      );
+    }
+
+    if (resposta.statusCode != 200) {
+      throw Exception(
+        'Erro ao alterar o status do usuário '
+        '(HTTP ${resposta.statusCode}).',
+      );
+    }
+
+    final dados = jsonDecode(utf8.decode(resposta.bodyBytes));
+
+    if (dados is! Map<String, dynamic>) {
+      throw const FormatException('Resposta inválida ao alterar o status do usuário.');
+    }
+
+    return dados;
   }
 }

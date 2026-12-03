@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
 import 'package:muzzi_tennis/services/usuarios_service.dart';
 import 'package:muzzi_tennis/widgets/app_navbar.dart';
+import 'package:muzzi_tennis/services/auth_session.dart';
 
 class AdminPage extends StatefulWidget {
   const AdminPage({super.key});
@@ -78,6 +79,67 @@ class _AdminPageState extends State<AdminPage> {
     );
   }
 
+  Future<void> _alterarStatusUsuario(Map<String, dynamic> usuario) async {
+    final usuarioId = usuario['id'] as int;
+    final nome = usuario['nome']?.toString() ?? 'Usuário';
+    final ativo = usuario['status'] == true;
+    final novoStatus = !ativo;
+
+    if (ativo && usuarioId == AuthSession.instance.usuario?['id']) {
+      return;
+    }
+
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (contextoDialogo) => AlertDialog(
+        title: Text(novoStatus ? 'Reativar usuário?' : 'Desativar usuário?'),
+        content: Text(
+          novoStatus ? 'Deseja reativar a conta de $nome? Reservas canceladas anteriormente não serão restauradas.' : 'Deseja desativar a conta de $nome?\n\n'
+              'Essa operação pode cancelar reservas e gerar estornos. A reativação da conta não restaura reservas canceladas.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(contextoDialogo, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(contextoDialogo, true),
+            child: Text(novoStatus ? 'Reativar' : 'Desativar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmado != true || !mounted) return;
+
+    try {
+      final resultado = await _servico.alterarStatusUsuario(
+        usuarioId: usuarioId,
+        ativo: novoStatus,
+      );
+
+      if (!mounted) return;
+      final reservasCanceladas = resultado['reservas_canceladas'] ?? 0;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            novoStatus ? 'Usuário $nome reativado com sucesso.' : 'Usuário $nome desativado com sucesso. Reservas canceladas: $reservasCanceladas.',
+          ),
+        ),
+      );
+
+      _consultar(pagina: _pagina);
+    } 
+    catch (erro) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erro ao alterar a situação do usuário: $erro'),
+        ),
+      );
+    }
+  }
+
   Widget _campoPesquisa(
     String rotulo,
     String dica,
@@ -122,7 +184,6 @@ class _AdminPageState extends State<AdminPage> {
                 DropdownMenuItem(value: 'todos', child: Text('Todos os papéis')),
                 DropdownMenuItem(value: 'administrador', child: Text('Administrador')),
                 DropdownMenuItem(value: 'dono_quadra', child: Text('Proprietário')),
-                DropdownMenuItem(value: 'cliente', child: Text('Cliente')),
               ],
               onChanged: (valor) {
                 if (valor != null) setState(() => _papel = valor);
@@ -250,10 +311,12 @@ class _AdminPageState extends State<AdminPage> {
                   DataColumn(label: Text('PAPEL')),
                   DataColumn(label: Text('SITUAÇÃO')),
                   DataColumn(label: Text('CADASTRO')),
-                  DataColumn(label: Text('DESATIVAÇÃO')),
+                  DataColumn(label: Text('AÇÕES')),
                 ],
                 rows: usuarios.map((usuario) {
                   final ativo = usuario['status'] == true;
+                  final usuarioAtualId = AuthSession.instance.usuario?['id'];
+                  final ehPropriaConta = usuarioAtualId != null && usuario['id'] == usuarioAtualId;
                   return DataRow(
                     cells: [
                       DataCell(Text(usuario['id']?.toString() ?? '—')),
@@ -262,8 +325,20 @@ class _AdminPageState extends State<AdminPage> {
                       DataCell(_celulaTexto(usuario['telefone'], largura: 125)),
                       DataCell(_celulaTexto(_papelLegivel(usuario['papel']), largura: 110)),
                       DataCell(_status(ativo)),
-                      DataCell(_celulaTexto(_dataLegivel(usuario['criado_em']), largura: 100)),
-                      DataCell(_celulaTexto(_dataLegivel(usuario['data_desativacao']), largura: 115)),
+                      DataCell(
+                        _celulaTexto(
+                          _dataLegivel(usuario['criado_em']),
+                          largura: 100,
+                        ),
+                      ),
+                      DataCell(
+                        ehPropriaConta ? const Text('Sua conta') : TextButton(
+                          onPressed: () => _alterarStatusUsuario(usuario),
+                            child: Text(
+                                ativo ? 'Desativar' : 'Reativar',
+                            ),
+                        ),
+                      ),
                     ],
                   );
                 }).toList(),
@@ -374,9 +449,7 @@ class _AdminPageState extends State<AdminPage> {
                   children: [
                     IconButton(
                       tooltip: 'Página anterior',
-                      onPressed: _pagina > 1
-                          ? () => _consultar(pagina: _pagina - 1)
-                          : null,
+                      onPressed: _pagina > 1 ? () => _consultar(pagina: _pagina - 1) : null,
                       icon: const Icon(Icons.chevron_left_rounded),
                     ),
                     Text(
@@ -385,9 +458,7 @@ class _AdminPageState extends State<AdminPage> {
                     ),
                     IconButton(
                       tooltip: 'Próxima página',
-                      onPressed: _pagina < totalPaginas
-                          ? () => _consultar(pagina: _pagina + 1)
-                          : null,
+                      onPressed: _pagina < totalPaginas ? () => _consultar(pagina: _pagina + 1) : null,
                       icon: const Icon(Icons.chevron_right_rounded),
                     ),
                   ],
