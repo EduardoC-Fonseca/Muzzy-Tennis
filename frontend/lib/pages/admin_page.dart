@@ -5,6 +5,8 @@ import 'package:muzzi_tennis/services/usuarios_service.dart';
 import 'package:muzzi_tennis/widgets/app_navbar.dart';
 import 'package:muzzi_tennis/services/auth_session.dart';
 import 'package:muzzi_tennis/services/admin_reservas_service.dart';
+import 'package:muzzi_tennis/models/reserva.dart';
+import 'package:muzzi_tennis/widgets/reserva_detalhes_dialog.dart';
 
 class AdminPage extends StatefulWidget {
   const AdminPage({super.key});
@@ -934,6 +936,18 @@ class _AdminPageState extends State<AdminPage> {
     );
   }
 
+  Future<void> _mostrarDetalhesReserva(Map<String, dynamic> dadosReserva,) async {
+    final reserva = Reserva.fromJson(dadosReserva);
+    final cliente = dadosReserva['cliente'] as Map<String, dynamic>;
+
+    await ReservaDetalhesDialog.mostrar(
+      context,
+      reserva,
+      exibirContatoCliente: true,
+      telefoneCliente: cliente['telefone'] as String?,
+    );
+  }
+
   Widget _tabelaReservas(List<Map<String, dynamic>> reservas) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -957,6 +971,7 @@ class _AdminPageState extends State<AdminPage> {
                 DataColumn(label: Text('HORÁRIO')),
                 DataColumn(label: Text('SITUAÇÃO')),
                 DataColumn(label: Text('VALOR')),
+                DataColumn(label: Text('AÇÕES')),
               ],
               rows: reservas.map((reserva) {
                 final quadra = reserva['quadra'] as Map<String, dynamic>;
@@ -992,6 +1007,19 @@ class _AdminPageState extends State<AdminPage> {
                     DataCell(_celulaTexto(horarioLegivel, largura: 125)),
                     DataCell(_celulaTexto(situacao, largura: 180)),
                     DataCell(_celulaTexto(valorLegivel, largura: 110)),
+                    DataCell(
+                      TextButton.icon(
+                        onPressed: () => _mostrarDetalhesReserva(reserva),
+                        icon: const Icon(
+                          Icons.visibility_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('VER DETALHES'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppTheme.verdeMuzziTennis,
+                        ),
+                      ),
+                    ),
                   ],
                 );
               }).toList(),
