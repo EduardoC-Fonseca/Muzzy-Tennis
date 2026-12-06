@@ -5,6 +5,7 @@ import 'package:muzzi_tennis/core/app_theme.dart';
 import 'package:muzzi_tennis/pages/cadastro_login_page.dart';
 import 'package:muzzi_tennis/pages/cadastro_quadras_page.dart';
 import 'package:muzzi_tennis/pages/cancelamento_reserva_page.dart';
+import 'package:muzzi_tennis/pages/detalhes_quadra_page.dart';
 import 'package:muzzi_tennis/pages/inicio_page.dart';
 import 'package:muzzi_tennis/pages/login_page.dart';
 import 'package:muzzi_tennis/pages/quadras_page.dart';
@@ -12,10 +13,24 @@ import 'package:muzzi_tennis/services/auth_session.dart';
 import 'package:muzzi_tennis/widgets/admin_route_guard.dart';
   import 'package:muzzi_tennis/widgets/minhas_quadras_guard.dart';
 
-/// Rota do cancelamento de reserva, aberta só pelo link do e-mail:
-/// `/#/cancelar-reserva?codigo=`.
+/// Rotas com parâmetros na URL: a página da quadra (`/#/quadra?id=`) e o
+/// cancelamento de reserva, aberto pelo link do e-mail (`/#/cancelar-reserva?codigo=`).
 Route<dynamic>? gerarRota(RouteSettings settings) {
   final uri = Uri.parse(settings.name ?? '/');
+
+  if (uri.path == '/quadra') {
+    final quadraId = int.tryParse(uri.queryParameters['id'] ?? '');
+    if (quadraId != null) {
+      return MaterialPageRoute(
+        settings: settings,
+        builder: (_) => DetalhesQuadraPage(quadraId: quadraId),
+      );
+    }
+    return MaterialPageRoute(
+      settings: const RouteSettings(name: '/quadras'),
+      builder: (_) => const QuadrasPage(),
+    );
+  }
 
   if (uri.path == '/cancelar-reserva') {
     final codigo = (uri.queryParameters['codigo'] ?? '').trim();
