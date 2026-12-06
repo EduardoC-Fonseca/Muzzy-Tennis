@@ -26,3 +26,13 @@ Os dados ficam em `lib/services/dados_exemplo_quadras.dart` e seguem o formato d
 |---|---|---|
 | `/quadras` | Listagem com filtros de cidade, piso e cobertura e paginação | 45, 56 |
 | `/quadra?id=` | Detalhes, horários livres por semana e avaliações | 45, 56, 40 |
+
+## Easter egg: Muzzi Open
+
+Clique **5 vezes seguidas no logo** da barra de navegação (em até 3 segundos), ou abra `/#/muzzi-open`. Escolha um dos seis personagens da equipe e jogue uma partida de tênis contra o computador:
+
+- mova-se com **← →** (ou **A** e **D**) ou com os botões na tela; a raquetada sai sozinha quando a bola chega perto;
+- pontuação de tênis (15, 30, 40, iguais e vantagem), melhor de 3 games;
+- cada personagem tem velocidade e força próprias (`lib/models/personagem_muzzi.dart`).
+
+Os personagens ficam em `lib/assets/personagem_*.svg`.
