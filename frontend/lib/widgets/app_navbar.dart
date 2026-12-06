@@ -7,6 +7,27 @@ import 'package:muzzi_tennis/services/auth_service.dart';
 import 'package:muzzi_tennis/services/auth_session.dart';
 import 'package:muzzi_tennis/widgets/warning_app_snackbar.dart';
 
+/// Conta os cliques seguidos no logo. Cinco cliques em até 3 segundos abrem o
+/// easter egg Muzzi Open.
+class _SegredoDoLogo {
+  static const _cliquesNecessarios = 5;
+  static const _janela = Duration(seconds: 3);
+  static final _cliques = <DateTime>[];
+
+  /// Registra um clique e diz se o segredo foi ativado.
+  static bool registrarClique() {
+    final agora = DateTime.now();
+    _cliques
+      ..add(agora)
+      ..removeWhere((clique) => agora.difference(clique) > _janela);
+    if (_cliques.length >= _cliquesNecessarios) {
+      _cliques.clear();
+      return true;
+    }
+    return false;
+  }
+}
+
 class AppNavebar extends StatelessWidget {
   const AppNavebar({super.key});
 
@@ -76,7 +97,13 @@ class AppNavebar extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: InkWell(
-                onTap: voltarInicio,
+                onTap: () {
+                  if (_SegredoDoLogo.registrarClique()) {
+                    Navigator.pushNamed(context, '/muzzi-open');
+                  } else if (rotaAtual != '/') {
+                    voltarInicio();
+                  }
+                },
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
