@@ -1,9 +1,8 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
+import 'package:muzzi_tennis/models/quadra.dart';
 import 'package:muzzi_tennis/models/tipo_superficie.dart';
-import 'package:muzzi_tennis/services/quadras_service.dart';
-import 'package:muzzi_tennis/widgets/warning_app_snackbar.dart';
 
 class SearchBarMuzziTennis extends StatefulWidget {
   const SearchBarMuzziTennis({super.key});
@@ -15,35 +14,14 @@ class SearchBarMuzziTennis extends StatefulWidget {
 class _BarraPesquisaState extends State<SearchBarMuzziTennis> {
   String cidade = '';
   TipoSuperficie? superficieSelecionada;
-  final _quadraService = QuadraService();
-  bool _buscando = false;
 
-  Future<void> _buscarQuadras() async {
-    setState(() {
-      _buscando = true;
-    });
-
-    try {
-      final resultados = await _quadraService.buscarQuadras(
-        cidade: cidade,
-        superficie: superficieSelecionada,
-      );
-      if (!mounted) return;
-      debugPrint('Quadras encontradas: ${resultados.length}');
-      for (final quadra in resultados) {
-        debugPrint('Quadra: ${quadra['nome']}');
-      }
-    } catch (erro) {
-      if (!mounted) return;
-      final mensagem = erro.toString().replaceFirst('Exception: ', '');
-      AppSnackBar.erro(context, mensagem);
-    } finally {
-      if (mounted) {
-        setState(() {
-          _buscando = false;
-        });
-      }
-    }
+  /// Abre a tela de quadras já filtrada pela cidade e pelo tipo de piso.
+  void _buscarQuadras() {
+    Navigator.pushNamed(
+      context,
+      '/quadras',
+      arguments: FiltroQuadras(cidade: cidade, superficie: superficieSelecionada),
+    );
   }
 
   String normalizarCidade(String texto) {
@@ -80,13 +58,14 @@ class _BarraPesquisaState extends State<SearchBarMuzziTennis> {
               const SizedBox(width: 12),
               Expanded(
                 child: TextField(
+                  onSubmitted: (_) => _buscarQuadras(),
                   onChanged: (valor) {
                     setState(() {
                       cidade = valor;
                     });
                   },
                   decoration: const InputDecoration.collapsed(
-                    hintText: 'Cidade',
+                    hintText: 'Cidade (ex.: João Monlevade)',
                   ),
                 ),
               ),
@@ -132,7 +111,7 @@ class _BarraPesquisaState extends State<SearchBarMuzziTennis> {
         SizedBox(
           height: 50,
           child: ElevatedButton.icon(
-            onPressed: _buscando ? null : _buscarQuadras,
+            onPressed: _buscarQuadras,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.verdeMuzziTennis,
               foregroundColor: AppTheme.fundoPreto,
