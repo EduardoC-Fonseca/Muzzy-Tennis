@@ -2,8 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:muzzi_tennis/models/quadra.dart';
 import 'package:muzzi_tennis/models/tipo_superficie.dart';
 import 'package:muzzi_tennis/services/auth_service.dart';
+
+/// Data no formato da API (`AAAA-MM-DD`), sem fuso.
+String formatarDataApi(DateTime data) {
+  final mes = data.month.toString().padLeft(2, '0');
+  final dia = data.day.toString().padLeft(2, '0');
+  return '${data.year}-$mes-$dia';
+}
 
 class QuadraService {
   Future<Map<String, dynamic>> enviarFotosQuadra(
@@ -128,6 +136,102 @@ class QuadraService {
       }
       return item;
     }).toList();
+  }
+
+  /// Busca paginada das quadras ativas (`GET /quadras`, contrato 6.8). Usada pela
+  /// tela `/quadras` (tarefas 45 e 56).
+  Future<PaginaQuadras> buscarPaginaQuadras(
+    FiltroQuadras filtro, {
+    int pagina = 1,
+    int porPagina = 12,
+  }) async {
+    final parametros = <String, String>{
+      ...filtro.paraParametros(),
+      'pagina': '$pagina',
+      'por_pagina': '$porPagina',
+    };
+    final url = Uri.base
+        .resolve('/api/quadras')
+        .replace(queryParameters: parametros);
+    final resposta = await http.get(url).timeout(const Duration(seconds: 10));
+
+    if (resposta.statusCode == 422) {
+      throw Exception('Filtro de busca inválido. Revise a cidade e o tipo de piso.');
+    }
+    if (resposta.statusCode != 200) {
+      throw Exception('Erro ao buscar quadras (HTTP ${resposta.statusCode}).');
+    }
+    final dados = jsonDecode(utf8.decode(resposta.bodyBytes));
+    if (dados is! Map<String, dynamic> || dados['itens'] is! List) {
+      throw const FormatException('Resposta inválida ao consultar as quadras.');
+    }
+    return PaginaQuadras.fromJson(dados);
+  }
+
+  /// Detalhes da quadra já convertidos no modelo (`GET /quadras/{id}`, 6.9).
+  Future<QuadraDetalhe> obterQuadra(int quadraId) async {
+    final dados = await obterDetalhesQuadra(quadraId);
+    return QuadraDetalhe.fromJson(dados);
+  }
+
+  /// Horários livres da quadra no período (`GET /quadras/{id}/horarios`, 6.11.2).
+  /// Para o público, a API devolve só os horários `disponivel` que ainda não
+  /// começaram: o que não vem na lista está reservado, bloqueado ou já passou.
+  Future<List<HorarioQuadra>> listarHorariosDisponiveis(
+    int quadraId, {
+    required DateTime inicio,
+    required DateTime fim,
+  }) async {
+    final url = Uri.base
+        .resolve('/api/quadras/$quadraId/horarios')
+        .replace(queryParameters: {
+          'data_inicio': formatarDataApi(inicio),
+          'data_fim': formatarDataApi(fim),
+          'status': 'disponivel',
+        });
+    final resposta = await http.get(url).timeout(const Duration(seconds: 10));
+
+    if (resposta.statusCode == 404) {
+      throw Exception('Quadra não encontrada ou indisponível para consulta.');
+    }
+    if (resposta.statusCode != 200) {
+      throw Exception(
+        'Erro ao consultar os horários da quadra '
+        '(HTTP ${resposta.statusCode}).',
+      );
+    }
+    final dados = jsonDecode(utf8.decode(resposta.bodyBytes));
+    if (dados is! List) {
+      throw const FormatException('Resposta inválida ao consultar os horários.');
+    }
+    return dados
+        .cast<Map<String, dynamic>>()
+        .map(HorarioQuadra.fromJson)
+        .toList();
+  }
+
+  /// Nota média, distribuição e avaliações da quadra
+  /// (`GET /quadras/{id}/avaliacoes`, 6.21).
+  Future<AvaliacoesQuadra> obterAvaliacoes(int quadraId) async {
+    final url = Uri.base
+        .resolve('/api/quadras/$quadraId/avaliacoes')
+        .replace(queryParameters: {'pagina': '1', 'por_pagina': '20'});
+    final resposta = await http.get(url).timeout(const Duration(seconds: 10));
+
+    if (resposta.statusCode == 404) {
+      throw Exception('Quadra não encontrada ou indisponível para consulta.');
+    }
+    if (resposta.statusCode != 200) {
+      throw Exception(
+        'Erro ao consultar as avaliações da quadra '
+        '(HTTP ${resposta.statusCode}).',
+      );
+    }
+    final dados = jsonDecode(utf8.decode(resposta.bodyBytes));
+    if (dados is! Map<String, dynamic>) {
+      throw const FormatException('Resposta inválida ao consultar as avaliações.');
+    }
+    return AvaliacoesQuadra.fromJson(dados);
   }
 
   Future<List<Map<String, dynamic>>> listarMinhasQuadras() async {
