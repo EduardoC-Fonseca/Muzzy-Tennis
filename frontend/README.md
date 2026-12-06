@@ -1,17 +1,28 @@
-# muzzi_tennis
+# Muzzi Tennis — Front-end (Flutter Web)
 
-A new Flutter project.
+## Como rodar
 
-## Getting Started
+```powershell
+cd frontend
+flutter pub get
+flutter run -d chrome --web-port 8080
+```
 
-This project is a starting point for a Flutter application.
+O app chama a API por caminhos relativos (`/api/...`). No `docker-compose.yml` da raiz, o nginx do front repassa `/api/` para o backend, então a integração completa se testa com `docker compose up -d --build` (na raiz) em <http://localhost:8080>. No `flutter run`, as telas abrem, mas as chamadas à API não chegam ao backend.
 
-A few resources to get you started if this is your first Flutter project:
+### Sem o backend: dados de exemplo
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Para ver as telas de quadras (listagem, detalhes, horários e avaliações) sem o Docker:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```powershell
+flutter run -d chrome --web-port 8080 --dart-define=DADOS_EXEMPLO=true
+```
+
+Os dados ficam em `lib/services/dados_exemplo_quadras.dart` e seguem o formato do contrato da API ([`docs/integracao_frontend.md`](../docs/integracao_frontend.md)). Sem a opção, o app usa sempre a API.
+
+## Telas de quadras
+
+| Rota | Tela | Tarefas |
+|---|---|---|
+| `/quadras` | Listagem com filtros de cidade, piso e cobertura e paginação | 45, 56 |
+| `/quadra?id=` | Detalhes, horários livres por semana e avaliações | 45, 56, 40 |
