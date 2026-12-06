@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:muzzi_tennis/models/quadra.dart';
 import 'package:muzzi_tennis/models/tipo_superficie.dart';
 import 'package:muzzi_tennis/services/auth_service.dart';
+import 'package:muzzi_tennis/services/dados_exemplo_quadras.dart';
 
 /// Data no formato da API (`AAAA-MM-DD`), sem fuso.
 String formatarDataApi(DateTime data) {
@@ -145,6 +146,9 @@ class QuadraService {
     int pagina = 1,
     int porPagina = 12,
   }) async {
+    if (usarDadosExemplo) {
+      return DadosExemploQuadras.buscar(filtro, pagina: pagina, porPagina: porPagina);
+    }
     final parametros = <String, String>{
       ...filtro.paraParametros(),
       'pagina': '$pagina',
@@ -170,6 +174,7 @@ class QuadraService {
 
   /// Detalhes da quadra já convertidos no modelo (`GET /quadras/{id}`, 6.9).
   Future<QuadraDetalhe> obterQuadra(int quadraId) async {
+    if (usarDadosExemplo) return DadosExemploQuadras.detalhe(quadraId);
     final dados = await obterDetalhesQuadra(quadraId);
     return QuadraDetalhe.fromJson(dados);
   }
@@ -182,6 +187,9 @@ class QuadraService {
     required DateTime inicio,
     required DateTime fim,
   }) async {
+    if (usarDadosExemplo) {
+      return DadosExemploQuadras.horarios(quadraId, inicio: inicio, fim: fim);
+    }
     final url = Uri.base
         .resolve('/api/quadras/$quadraId/horarios')
         .replace(queryParameters: {
@@ -213,6 +221,7 @@ class QuadraService {
   /// Nota média, distribuição e avaliações da quadra
   /// (`GET /quadras/{id}/avaliacoes`, 6.21).
   Future<AvaliacoesQuadra> obterAvaliacoes(int quadraId) async {
+    if (usarDadosExemplo) return DadosExemploQuadras.avaliacoes(quadraId);
     final url = Uri.base
         .resolve('/api/quadras/$quadraId/avaliacoes')
         .replace(queryParameters: {'pagina': '1', 'por_pagina': '20'});
