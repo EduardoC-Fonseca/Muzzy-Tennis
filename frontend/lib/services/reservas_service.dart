@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:muzzi_tennis/models/reserva.dart';
+import 'package:muzzi_tennis/services/dados_exemplo_quadras.dart';
+import 'package:muzzi_tennis/services/dados_exemplo_reservas.dart';
 
 /// Erro devolvido pela API de reservas (`{detail, code}`) ou falha de comunicação
 /// (`statusCode` 0).
@@ -23,7 +25,8 @@ class ReservaApiException implements Exception {
   String toString() => mensagem;
 }
 
-/// Consulta e cancelamento da reserva pelo cliente, sem login (contrato 6.14).
+/// Consulta, cancelamento e avaliação da reserva pelo cliente, sem login
+/// (contrato 6.14, 6.16 e 6.20).
 /// A API identifica a reserva só pelo código.
 class ReservasService {
   ReservasService({http.Client? client}) : _client = client ?? http.Client();
@@ -33,6 +36,7 @@ class ReservasService {
 
   /// `GET /reservas/{codigo}`: o código da reserva basta, sem login.
   Future<Reserva> consultar(String codigo) async {
+    if (usarDadosExemplo) return DadosExemploReservas.consultar(codigo);
     final dados = await _enviar(() => _client.get(_url(codigo)), sucesso: 200);
     return Reserva.fromJson(dados);
   }
@@ -52,6 +56,32 @@ class ReservasService {
       sucesso: 201,
     );
     return CancelamentoResultado.fromJson(dados);
+  }
+
+  /// `POST /reservas/{codigo}/avaliacao` (contrato 6.20): nota de 1 a 5 e
+  /// comentário opcional de até 300 caracteres.
+  Future<ResultadoAvaliacao> avaliar(
+    String codigo, {
+    required int nota,
+    String? comentario,
+  }) async {
+    final comentarioLimpo = comentario?.trim() ?? '';
+    if (usarDadosExemplo) {
+      return DadosExemploReservas.avaliar(codigo, nota: nota, comentario: comentarioLimpo);
+    }
+    final corpo = <String, Object>{
+      'nota': nota,
+      if (comentarioLimpo.isNotEmpty) 'comentario': comentarioLimpo,
+    };
+    final dados = await _enviar(
+      () => _client.post(
+        Uri.parse('${_url(codigo)}/avaliacao'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(corpo),
+      ),
+      sucesso: 201,
+    );
+    return ResultadoAvaliacao.fromJson(dados);
   }
 
   Uri _url(String codigo) {

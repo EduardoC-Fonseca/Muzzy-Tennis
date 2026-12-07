@@ -96,6 +96,22 @@ class ReservaDetalhesDialog {
                     spacing: 12,
                     runSpacing: 12,
                     children: [
+                      if (reserva.avaliacaoPermitida)
+                        ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.of(contextoDialogo).pop();
+                            Navigator.of(context).pushNamed(
+                              '/avaliar-reserva?codigo=${Uri.encodeQueryComponent(reserva.codigo)}',
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.verdeMuzziTennis,
+                            foregroundColor: AppTheme.fundoPreto,
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                          ),
+                          icon: const Icon(Icons.star_rounded, size: 18),
+                          label: const Text('AVALIAR QUADRA'),
+                        ),
                       OutlinedButton(
                         onPressed: () => Navigator.of(contextoDialogo).pop(),
                         style: OutlinedButton.styleFrom(

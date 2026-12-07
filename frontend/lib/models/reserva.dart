@@ -2,6 +2,8 @@
 /// exibição do cancelamento (contrato 6.14 e 7.12).
 library;
 
+import 'package:muzzi_tennis/models/quadra.dart';
+
 /// Antecedência mínima para cancelar uma reserva confirmada. A API faz a mesma
 /// verificação: aqui serve só para esconder o botão de cancelar.
 const int antecedenciaCancelamentoHoras = 24;
@@ -40,6 +42,13 @@ class Reserva {
   final String clienteNome;
   final String clienteEmail;
 
+  /// Avaliação já feita pelo cliente (contrato 6.16), ou `null`.
+  final Avaliacao? avaliacao;
+
+  /// Se o formulário de avaliação pode aparecer: reserva concluída, sem
+  /// avaliação e de cliente ativo. É a mesma regra da API.
+  final bool avaliacaoPermitida;
+
   const Reserva({
     required this.codigo,
     required this.status,
@@ -53,6 +62,8 @@ class Reserva {
     required this.horaFim,
     required this.clienteNome,
     required this.clienteEmail,
+    this.avaliacao,
+    this.avaliacaoPermitida = false,
   });
 
   factory Reserva.fromJson(Map<String, dynamic> json) {
@@ -81,6 +92,10 @@ class Reserva {
       horaFim: _hhmm(horario['hora_fim'] as String),
       clienteNome: cliente['nome'] as String,
       clienteEmail: cliente['email'] as String,
+      avaliacao: json['avaliacao'] is Map<String, dynamic>
+          ? Avaliacao.fromJson(json['avaliacao'] as Map<String, dynamic>)
+          : null,
+      avaliacaoPermitida: json['avaliacao_permitida'] == true,
     );
   }
 
@@ -142,6 +157,58 @@ class CancelamentoResultado {
       valorEstorno: lerValor(cancelamento['valor_estorno']),
       reserva: Reserva.fromJson(json['reserva'] as Map<String, dynamic>),
     );
+  }
+}
+
+/// Fim do horário da reserva. A avaliação só é liberada depois dele.
+extension FimDaReserva on Reserva {
+  DateTime get fim {
+    final partes = horaFim.split(':');
+    return DateTime(data.year, data.month, data.day, int.parse(partes[0]), int.parse(partes[1]));
+  }
+}
+
+/// Resposta de `POST /reservas/{codigo}/avaliacao` (contrato 6.20): a avaliação
+/// publicada e a nota média da quadra já atualizada.
+class ResultadoAvaliacao {
+  final Avaliacao avaliacao;
+  final String quadraNome;
+  final double? notaMedia;
+  final int totalAvaliacoes;
+
+  const ResultadoAvaliacao({
+    required this.avaliacao,
+    required this.quadraNome,
+    required this.notaMedia,
+    required this.totalAvaliacoes,
+  });
+
+  factory ResultadoAvaliacao.fromJson(Map<String, dynamic> json) {
+    final quadra = json['quadra'] as Map<String, dynamic>;
+    final media = quadra['nota_media'];
+    return ResultadoAvaliacao(
+      avaliacao: Avaliacao.fromJson(json['avaliacao'] as Map<String, dynamic>),
+      quadraNome: (quadra['nome'] ?? '') as String,
+      notaMedia: media is num ? media.toDouble() : double.tryParse('$media'),
+      totalAvaliacoes: ((quadra['total_avaliacoes'] ?? 0) as num).toInt(),
+    );
+  }
+}
+
+/// Explica por que a reserva ainda não pode ser avaliada (contrato 7.17).
+String mensagemAvaliacaoIndisponivel(Reserva reserva) {
+  switch (reserva.status) {
+    case StatusReserva.confirmada:
+      return 'A avaliação fica disponível depois do horário da reserva, '
+          'a partir de ${formatarDataHora(reserva.fim)}.';
+    case StatusReserva.aguardandoPagamento:
+      return 'Esta reserva ainda não foi paga. Só quem utilizou a quadra pode avaliar.';
+    case StatusReserva.cancelada:
+    case StatusReserva.expirada:
+      return 'Esta reserva foi ${reserva.status.rotulo.toLowerCase()}. '
+          'Só quem utilizou a quadra pode avaliar.';
+    case StatusReserva.concluida:
+      return 'Não é possível avaliar esta reserva.';
   }
 }
 
