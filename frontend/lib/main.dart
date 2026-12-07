@@ -7,11 +7,13 @@ import 'package:muzzi_tennis/pages/cadastro_quadras_page.dart';
 import 'package:muzzi_tennis/pages/avaliar_reserva_page.dart';
 import 'package:muzzi_tennis/pages/cancelamento_reserva_page.dart';
 import 'package:muzzi_tennis/pages/detalhes_quadra_page.dart';
+import 'package:muzzi_tennis/pages/horarios_quadra_page.dart';
 import 'package:muzzi_tennis/pages/inicio_page.dart';
 import 'package:muzzi_tennis/pages/login_page.dart';
 import 'package:muzzi_tennis/pages/muzzi_open_page.dart';
 import 'package:muzzi_tennis/pages/quadras_page.dart';
 import 'package:muzzi_tennis/pages/reservar_page.dart';
+import 'package:muzzi_tennis/pages/reservas_dono_page.dart';
 import 'package:muzzi_tennis/services/auth_session.dart';
 import 'package:muzzi_tennis/widgets/admin_route_guard.dart';
   import 'package:muzzi_tennis/widgets/minhas_quadras_guard.dart';
@@ -33,6 +35,20 @@ Route<dynamic>? gerarRota(RouteSettings settings) {
       settings: const RouteSettings(name: '/quadras'),
       builder: (_) => const QuadrasPage(),
     );
+  }
+
+  if (uri.path == '/horarios-quadra') {
+    final quadraId = int.tryParse(uri.queryParameters['id'] ?? '');
+    if (quadraId != null) {
+      return MaterialPageRoute(
+        settings: settings,
+        builder: (_) => HorariosQuadraPage(quadraId: quadraId),
+      );
+    }
+  }
+
+  if (uri.path == '/reservas-do-dono') {
+    return MaterialPageRoute(settings: settings, builder: (_) => const ReservasDonoPage());
   }
 
   if (uri.path == '/reservar') {
