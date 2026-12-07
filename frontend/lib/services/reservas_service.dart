@@ -12,10 +12,18 @@ class ReservaApiException implements Exception {
   final String? code;
   final String mensagem;
 
+  /// Erros por campo do `422 VALIDACAO` (contrato 4.1), ex.: `{'email': 'E-mail inválido.'}`.
+  final Map<String, String> erros;
+
+  /// Corpo completo do erro, para campos extras como `limite_jogadores`.
+  final Map<String, dynamic> dados;
+
   const ReservaApiException({
     required this.statusCode,
     required this.mensagem,
     this.code,
+    this.erros = const {},
+    this.dados = const {},
   });
 
   static const mensagemSemConexao =
@@ -39,6 +47,45 @@ class ReservasService {
     if (usarDadosExemplo) return DadosExemploReservas.consultar(codigo);
     final dados = await _enviar(() => _client.get(_url(codigo)), sucesso: 200);
     return Reserva.fromJson(dados);
+  }
+
+  /// `POST /reservas` (contrato 6.12): cria a reserva, que nasce aguardando
+  /// pagamento e já ocupa o horário até `expira_em`.
+  Future<Reserva> criar(NovaReserva nova) async {
+    if (usarDadosExemplo) return DadosExemploReservas.criar(nova);
+    final dados = await _enviar(
+      () => _client.post(
+        Uri.base.resolve('/api/reservas'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(nova.toJson()),
+      ),
+      sucesso: 201,
+    );
+    return Reserva.fromJson(dados);
+  }
+
+  /// `POST /reservas/{codigo}/pagamento` (contrato 6.13). O pagamento é simulado:
+  /// com [simularRecusa], a API responde `402 PAGAMENTO_RECUSADO` (CT13).
+  Future<ResultadoPagamento> pagar(
+    String codigo, {
+    required MetodoPagamento metodo,
+    bool simularRecusa = false,
+  }) async {
+    if (usarDadosExemplo) {
+      return DadosExemploReservas.pagar(codigo, metodo: metodo, simularRecusa: simularRecusa);
+    }
+    final dados = await _enviar(
+      () => _client.post(
+        Uri.parse('${_url(codigo)}/pagamento'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'metodo': metodo.api,
+          'resultado_simulado': simularRecusa ? 'recusado' : 'aprovado',
+        }),
+      ),
+      sucesso: 201,
+    );
+    return ResultadoPagamento.fromJson(dados);
   }
 
   /// `POST /reservas/{codigo}/cancelamento`.
@@ -111,12 +158,23 @@ class ReservasService {
     }
 
     if (resposta.statusCode != sucesso) {
-      final erro = dados is Map<String, dynamic> ? dados : const {};
+      final erro = dados is Map<String, dynamic> ? dados : const <String, dynamic>{};
+      final erros = <String, String>{};
+      final lista = erro['erros'];
+      if (lista is List) {
+        for (final item in lista.whereType<Map>()) {
+          final campo = item['campo'];
+          final mensagem = item['mensagem'];
+          if (campo is String && mensagem is String) erros[campo] = mensagem;
+        }
+      }
       throw ReservaApiException(
         statusCode: resposta.statusCode,
         code: erro['code'] as String?,
         mensagem: (erro['detail'] as String?) ??
             'Erro ao processar a reserva (HTTP ${resposta.statusCode}).',
+        erros: erros,
+        dados: erro,
       );
     }
     if (dados is! Map<String, dynamic>) {

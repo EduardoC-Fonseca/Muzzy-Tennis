@@ -147,6 +147,21 @@ class DadosExemploQuadras {
     });
   }
 
+  static final Map<int, HorarioQuadra> _horariosGerados = {};
+  static final Set<int> _horariosReservados = {};
+
+  /// Dados brutos da quadra de exemplo (formato do contrato), ou `null`.
+  static Map<String, dynamic>? quadraBruta(int quadraId) =>
+      _quadras.where((q) => q['id'] == quadraId).firstOrNull;
+
+  /// Horário já exibido na disponibilidade, ou `null` se não existe ou está ocupado.
+  static HorarioQuadra? horarioLivre(int horarioId) =>
+      _horariosReservados.contains(horarioId) ? null : _horariosGerados[horarioId];
+
+  static void ocuparHorario(int horarioId) => _horariosReservados.add(horarioId);
+
+  static void liberarHorario(int horarioId) => _horariosReservados.remove(horarioId);
+
   static Future<QuadraDetalhe> detalhe(int quadraId) async {
     await Future<void>.delayed(_atraso);
     final quadra = _quadras.where((q) => q['id'] == quadraId).firstOrNull;
@@ -177,23 +192,25 @@ class DadosExemploQuadras {
     }
     final agora = DateTime.now();
     final lista = <HorarioQuadra>[];
-    var id = quadraId * 10000;
     var dia = DateTime(inicio.year, inicio.month, inicio.day);
     final ultimo = DateTime(fim.year, fim.month, fim.day);
     while (!dia.isAfter(ultimo)) {
       for (var hora = 7; hora < 22; hora++) {
-        id++;
-        final ocupado = (dia.day + hora + quadraId) % 4 == 0;
+        // Id estável (quadra + data + hora), para a reserva de exemplo achar o horário.
+        final id = quadraId * 10000000000 + (dia.year * 10000 + dia.month * 100 + dia.day) * 100 + hora;
+        final ocupado = (dia.day + hora + quadraId) % 4 == 0 || _horariosReservados.contains(id);
         final comeco = DateTime(dia.year, dia.month, dia.day, hora);
         if (ocupado || !comeco.isAfter(agora)) continue;
-        lista.add(HorarioQuadra(
+        final horario = HorarioQuadra(
           id: id,
           data: dia,
           horaInicio: '${hora.toString().padLeft(2, '0')}:00',
           horaFim: '${(hora + 1).toString().padLeft(2, '0')}:00',
           precoEfetivo: (quadra['preco_hora'] as num).toDouble() + (hora >= 18 ? 20 : 0),
           status: 'disponivel',
-        ));
+        );
+        _horariosGerados[id] = horario;
+        lista.add(horario);
       }
       dia = DateTime(dia.year, dia.month, dia.day + 1);
     }

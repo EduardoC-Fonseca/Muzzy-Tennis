@@ -11,6 +11,7 @@ import 'package:muzzi_tennis/pages/inicio_page.dart';
 import 'package:muzzi_tennis/pages/login_page.dart';
 import 'package:muzzi_tennis/pages/muzzi_open_page.dart';
 import 'package:muzzi_tennis/pages/quadras_page.dart';
+import 'package:muzzi_tennis/pages/reservar_page.dart';
 import 'package:muzzi_tennis/services/auth_session.dart';
 import 'package:muzzi_tennis/widgets/admin_route_guard.dart';
   import 'package:muzzi_tennis/widgets/minhas_quadras_guard.dart';
@@ -31,6 +32,16 @@ Route<dynamic>? gerarRota(RouteSettings settings) {
     return MaterialPageRoute(
       settings: const RouteSettings(name: '/quadras'),
       builder: (_) => const QuadrasPage(),
+    );
+  }
+
+  if (uri.path == '/reservar') {
+    final argumentos = settings.arguments;
+    return MaterialPageRoute(
+      settings: settings,
+      builder: (_) => ReservarPage(
+        argumentos: argumentos is ArgumentosReserva ? argumentos : null,
+      ),
     );
   }
 
