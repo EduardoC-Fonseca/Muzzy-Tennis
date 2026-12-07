@@ -1,17 +1,75 @@
-# muzzi_tennis
+# Muzzi Tennis — Front-end (Flutter Web)
 
-A new Flutter project.
+## Como rodar
 
-## Getting Started
+```powershell
+cd frontend
+flutter pub get
+flutter run -d chrome --web-port 8080
+```
 
-This project is a starting point for a Flutter application.
+O app chama a API por caminhos relativos (`/api/...`). No `docker-compose.yml` da raiz, o nginx do front repassa `/api/` para o backend, então a integração completa se testa com `docker compose up -d --build` (na raiz) em <http://localhost:8080>. No `flutter run`, as telas abrem, mas as chamadas à API não chegam ao backend.
 
-A few resources to get you started if this is your first Flutter project:
+### Sem o backend: dados de exemplo
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Para ver as telas de quadras (listagem, detalhes, horários e avaliações) sem o Docker:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```powershell
+flutter run -d chrome --web-port 8080 --dart-define=DADOS_EXEMPLO=true
+```
+
+Os dados ficam em `lib/services/dados_exemplo_quadras.dart` e seguem o formato do contrato da API ([`docs/integracao_frontend.md`](../docs/integracao_frontend.md)). Sem a opção, o app usa sempre a API.
+
+## Telas de quadras
+
+| Rota | Tela | Tarefas |
+|---|---|---|
+| `/quadras` | Listagem com filtros de cidade, piso e cobertura e paginação | 45, 56 |
+| `/quadra?id=` | Detalhes, horários livres por semana e avaliações | 45, 56, 40 |
+
+## Easter egg: Muzzi Open
+
+Clique **5 vezes seguidas no logo** da barra de navegação (em até 3 segundos), ou abra `/#/muzzi-open`. Escolha um dos seis personagens da equipe e jogue uma partida de tênis contra o computador:
+
+- mova-se com **← →** (ou **A** e **D**) ou com os botões na tela; a raquetada sai sozinha quando a bola chega perto;
+- pontuação de tênis (15, 30, 40, iguais e vantagem), melhor de 3 games;
+- cada personagem tem velocidade e força próprias (`lib/models/personagem_muzzi.dart`).
+
+Os personagens ficam em `lib/assets/personagem_*.svg`.
+
+## Avaliação da quadra
+
+Rota `/#/avaliar-reserva?codigo=MZ-...`, a mesma do link que o backend envia por e-mail quando a reserva é concluída (contrato 6.20.1). Também abre pelo botão **Avaliar quadra** na consulta de reserva da página inicial. O cliente escolhe de 1 a 5 estrelas e pode deixar um comentário de até 300 caracteres. A avaliação só é liberada para reserva concluída e não pode ser editada.
+
+Com `--dart-define=DADOS_EXEMPLO=true`, dá para testar com estes códigos:
+
+| Código | Situação |
+|---|---|
+| `MZ-AVALIAR1` | Concluída, ainda sem avaliação: mostra o formulário |
+| `MZ-AVALIADO` | Já avaliada: mostra a avaliação feita |
+| `MZ-FUTURA01` | Confirmada, com horário ainda por vir: avaliação bloqueada |
+
+Depois de avaliar a `MZ-AVALIAR1`, a nova avaliação aparece na página da **Arena Monlevade Tênis**.
+
+As fotos das quadras de exemplo são do [Pexels](https://www.pexels.com/license/) (uso livre) e carregam direto do site deles.
+
+## Reserva e pagamento
+
+Na página da quadra, escolha um horário livre e clique em **Reservar**. A tela `/reservar` tem três etapas:
+
+1. **Seus dados:** jogadores (até o limite da quadra), nome, e-mail, telefone e observações opcionais. A reserva é criada com `POST /reservas` e segura o horário por 60 minutos.
+2. **Pagamento:** mostra o código da reserva e a contagem regressiva do prazo. O pagamento é simulado (Pix, crédito ou débito), e a opção **Simular pagamento recusado** demonstra o CT13.
+3. **Confirmada:** código, valor pago e até quando dá para cancelar com reembolso.
+
+Com `DADOS_EXEMPLO=true`, a reserva e o pagamento funcionam sem o backend: o horário reservado some da página da quadra, e o código criado pode ser consultado na página inicial enquanto o app estiver aberto.
+
+## Cadastro de quadra (área do dono)
+
+Rota `/cadastro-quadras`, aberta pelo botão **Anunciar quadra** da barra ou por **Nova quadra** em "Minhas quadras". Só dono de quadra logado acessa. O formulário segue as regras do `POST /quadras` (contrato 6.5):
+
+- erro em cada campo inválido, inclusive os devolvidos pela API (CT08);
+- descrição com contador, que para de aceitar texto em 500 caracteres (CT10);
+- CEP com máscara, UF em lista e preço com vírgula ou ponto (até 2 casas);
+- fotos escolhidas no próprio formulário (JPEG, PNG ou WebP, até 5 MB, no máximo 10), com o motivo de cada foto recusada (CT09). A quadra é criada primeiro, e as fotos vão em seguida.
+
+Com `DADOS_EXEMPLO=true`, a tela abre sem login e a quadra cadastrada aparece na busca enquanto o app estiver aberto.
