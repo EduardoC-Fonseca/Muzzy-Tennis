@@ -62,3 +62,14 @@ Na página da quadra, escolha um horário livre e clique em **Reservar**. A tela
 3. **Confirmada:** código, valor pago e até quando dá para cancelar com reembolso.
 
 Com `DADOS_EXEMPLO=true`, a reserva e o pagamento funcionam sem o backend: o horário reservado some da página da quadra, e o código criado pode ser consultado na página inicial enquanto o app estiver aberto.
+
+## Cadastro de quadra (área do dono)
+
+Rota `/cadastro-quadras`, aberta pelo botão **Anunciar quadra** da barra ou por **Nova quadra** em "Minhas quadras". Só dono de quadra logado acessa. O formulário segue as regras do `POST /quadras` (contrato 6.5):
+
+- erro em cada campo inválido, inclusive os devolvidos pela API (CT08);
+- descrição com contador, que para de aceitar texto em 500 caracteres (CT10);
+- CEP com máscara, UF em lista e preço com vírgula ou ponto (até 2 casas);
+- fotos escolhidas no próprio formulário (JPEG, PNG ou WebP, até 5 MB, no máximo 10), com o motivo de cada foto recusada (CT09). A quadra é criada primeiro, e as fotos vão em seguida.
+
+Com `DADOS_EXEMPLO=true`, a tela abre sem login e a quadra cadastrada aparece na busca enquanto o app estiver aberto.

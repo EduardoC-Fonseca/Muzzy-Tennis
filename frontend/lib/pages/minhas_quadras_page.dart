@@ -462,6 +462,21 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
 
                           const SizedBox(width: 16),
 
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              await Navigator.pushNamed(context, '/cadastro-quadras');
+                              if (mounted) _atualizar();
+                            },
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('NOVA QUADRA'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.verdeMuzziTennis,
+                              foregroundColor: AppTheme.fundoPreto,
+                            ),
+                          ),
+
+                          const SizedBox(width: 12),
+
                           OutlinedButton.icon(
                             onPressed: _atualizar,
                             icon: const Icon(Icons.refresh_rounded),

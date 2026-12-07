@@ -13,7 +13,74 @@ String formatarDataApi(DateTime data) {
   return '${data.year}-$mes-$dia';
 }
 
+/// Erro do cadastro de quadra, com os erros por campo do `422 VALIDACAO`
+/// (contrato 4.1), ex.: `{'cep': 'CEP inválido. Use o formato 00000-000.'}`.
+class QuadraApiException implements Exception {
+  final int statusCode;
+  final String mensagem;
+  final Map<String, String> erros;
+
+  const QuadraApiException({
+    required this.statusCode,
+    required this.mensagem,
+    this.erros = const {},
+  });
+
+  @override
+  String toString() => mensagem;
+}
+
 class QuadraService {
+  /// `POST /quadras` (contrato 6.5): cadastra a quadra do dono logado. Devolve a
+  /// quadra criada (`QuadraPublica`), já ativa e visível para os clientes.
+  Future<Map<String, dynamic>> criarQuadra(Map<String, Object?> dados) async {
+    if (usarDadosExemplo) return DadosExemploQuadras.cadastrar(dados);
+
+    final http.Response resposta;
+    try {
+      final tokenCsrf = await AuthService().obterTokenCsrf();
+      resposta = await http
+          .post(
+            Uri.base.resolve('/api/quadras'),
+            headers: {'Content-Type': 'application/json', 'X-CSRF-Token': tokenCsrf},
+            body: jsonEncode(dados),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      throw const QuadraApiException(
+        statusCode: 0,
+        mensagem: 'Não foi possível falar com o servidor. Tente novamente.',
+      );
+    }
+
+    Object? corpo;
+    try {
+      corpo = jsonDecode(utf8.decode(resposta.bodyBytes));
+    } on FormatException {
+      corpo = null;
+    }
+    final mapa = corpo is Map<String, dynamic> ? corpo : const <String, dynamic>{};
+
+    if (resposta.statusCode == 201 && corpo is Map<String, dynamic>) return corpo;
+
+    final erros = <String, String>{};
+    final lista = mapa['erros'];
+    if (lista is List) {
+      for (final item in lista.whereType<Map>()) {
+        final campo = item['campo'];
+        final mensagem = item['mensagem'];
+        if (campo is String && mensagem is String) erros[campo] = mensagem;
+      }
+    }
+    final mensagem = switch (resposta.statusCode) {
+      401 => 'Sua sessão expirou. Faça login novamente.',
+      403 => 'Só donos de quadra podem cadastrar quadras.',
+      422 => 'Corrija os campos destacados.',
+      _ => (mapa['detail'] as String?) ?? 'Erro ao cadastrar a quadra (HTTP ${resposta.statusCode}).',
+    };
+    throw QuadraApiException(statusCode: resposta.statusCode, mensagem: mensagem, erros: erros);
+  }
+
   Future<Map<String, dynamic>> enviarFotosQuadra(
     int quadraId,
     List<({String nome, Uint8List bytes})> arquivos,
@@ -21,6 +88,7 @@ class QuadraService {
     if (arquivos.isEmpty) {
       throw ArgumentError('Selecione pelo menos uma fotografia.');
     }
+    if (usarDadosExemplo) return DadosExemploQuadras.adicionarFotos(quadraId, arquivos);
     final tokenCsrf = await AuthService().obterTokenCsrf();
     final url = Uri.base.resolve('/api/quadras/$quadraId/fotos');
     final requisicao = http.MultipartRequest('POST', url);
