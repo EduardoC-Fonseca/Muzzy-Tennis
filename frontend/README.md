@@ -73,3 +73,14 @@ Rota `/cadastro-quadras`, aberta pelo botão **Anunciar quadra** da barra ou por
 - fotos escolhidas no próprio formulário (JPEG, PNG ou WebP, até 5 MB, no máximo 10), com o motivo de cada foto recusada (CT09). A quadra é criada primeiro, e as fotos vão em seguida.
 
 Com `DADOS_EXEMPLO=true`, a tela abre sem login e a quadra cadastrada aparece na busca enquanto o app estiver aberto.
+
+## Horários e reservas do dono
+
+**Horários** (`/horarios-quadra?id=`, botão **Horários** em cada quadra de "Minhas quadras"): a semana dia a dia, com cada horário marcado como livre, reservado ou bloqueado.
+
+- **Gerar horários:** período de até 92 dias, dias da semana, abertura, fechamento e preço opcional (`POST /quadras/{id}/horarios`). Os horários que já existiam, se sobrepunham ou já passaram são listados no resultado.
+- **Em cada horário livre ou bloqueado:** bloquear ou desbloquear, alterar o preço (vazio volta ao preço da quadra) e remover. Horários reservados e passados ficam travados (CT12). Se a remoção for recusada porque o horário já teve reservas, a tela oferece bloquear.
+
+**Reservas** (`/reservas-do-dono`, item **Reservas** da barra): as reservas de todas as quadras do dono, com o nome, o e-mail e o telefone do cliente (CT11). Tem busca pelo nome da quadra, filtro de situação, período (próximas, já passaram ou todas) e paginação. Clicar numa reserva abre os detalhes.
+
+Com `DADOS_EXEMPLO=true`, as duas telas abrem sem login (ex.: `/#/horarios-quadra?id=1` e `/#/reservas-do-dono`). As quadras de exemplo começam com 3 semanas de horários, e as reservas feitas no formulário aparecem na lista do dono.
