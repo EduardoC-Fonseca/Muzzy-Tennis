@@ -2,10 +2,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
 import 'package:muzzi_tennis/models/quadra.dart';
+import 'package:muzzi_tennis/pages/reservar_page.dart';
 import 'package:muzzi_tennis/services/quadras_service.dart';
 import 'package:muzzi_tennis/widgets/app_navbar.dart';
 import 'package:muzzi_tennis/widgets/quadra_card.dart';
-import 'package:muzzi_tennis/widgets/warning_app_snackbar.dart';
 
 const _diasSemana = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
@@ -139,16 +139,16 @@ class _DetalhesQuadraPageState extends State<DetalhesQuadraPage> {
     return _horarios.where((horario) => _soData(horario.data) == dia).toList();
   }
 
-  void _reservar() {
+  Future<void> _reservar() async {
     final horario = _horarioSelecionado;
-    if (horario == null) return;
-    // O formulário de reserva é a tarefa 28; quando existir, esta ação abre ele
-    // com a quadra e o horário escolhidos.
-    AppSnackBar.aviso(
-      context,
-      'Horário ${horario.horaInicio}–${horario.horaFim} de ${_dataCurta(horario.data)} '
-      'selecionado. O formulário de reserva ainda será implementado.',
+    final quadra = _quadra;
+    if (horario == null || quadra == null) return;
+    await Navigator.of(context).pushNamed(
+      '/reservar',
+      arguments: ArgumentosReserva(quadra: quadra, horario: horario),
     );
+    // Ao voltar, o horário pode ter sido reservado (ou liberado): recarrega.
+    if (mounted) _carregarHorarios();
   }
 
   void _voltar() {
