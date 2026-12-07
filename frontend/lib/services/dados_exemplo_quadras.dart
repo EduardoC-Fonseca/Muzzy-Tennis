@@ -5,6 +5,8 @@
 /// contrato (6.8, 6.9, 6.11.2 e 6.21), para que a troca não mude nada nas telas.
 library;
 
+import 'dart:typed_data';
+
 import 'package:muzzi_tennis/models/quadra.dart';
 
 const bool usarDadosExemplo = bool.fromEnvironment('DADOS_EXEMPLO');
@@ -161,6 +163,67 @@ class DadosExemploQuadras {
   static void ocuparHorario(int horarioId) => _horariosReservados.add(horarioId);
 
   static void liberarHorario(int horarioId) => _horariosReservados.remove(horarioId);
+
+  /// Cadastro de quadra no modo de exemplo (o mesmo papel do `POST /quadras`):
+  /// a quadra entra na lista e aparece na busca enquanto o app estiver aberto.
+  static Future<Map<String, dynamic>> cadastrar(Map<String, Object?> dados) async {
+    await Future<void>.delayed(_atraso);
+    final id = _quadras.map((q) => q['id'] as int).fold(0, (maior, atual) => atual > maior ? atual : maior) + 1;
+    final cep = (dados['cep'] as String).replaceAll(RegExp(r'\D'), '');
+    final quadra = <String, dynamic>{
+      ...dados,
+      'id': id,
+      'estado': (dados['estado'] as String).toUpperCase(),
+      'cep': '${cep.substring(0, 5)}-${cep.substring(5)}',
+      'coberta': dados['coberta'] == true,
+      'fotos': <String>[],
+    };
+    _quadras.add(quadra);
+    return {...quadra, 'ativa': true, 'fotos': const []};
+  }
+
+  /// Fotos no modo de exemplo: ficam guardadas como `data:` URL na própria quadra.
+  static Future<Map<String, dynamic>> adicionarFotos(
+    int quadraId,
+    List<({String nome, Uint8List bytes})> arquivos,
+  ) async {
+    await Future<void>.delayed(_atraso);
+    final quadra = quadraBruta(quadraId);
+    if (quadra == null) throw Exception('Quadra não encontrada.');
+    final fotos = (quadra['fotos'] as List).cast<String>();
+    final aceitas = <Map<String, dynamic>>[];
+    final rejeitadas = <Map<String, dynamic>>[];
+    for (final arquivo in arquivos) {
+      final extensao = arquivo.nome.toLowerCase().split('.').last;
+      final tipo = switch (extensao) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        'jpg' || 'jpeg' => 'image/jpeg',
+        _ => null,
+      };
+      if (tipo == null) {
+        rejeitadas.add({
+          'nome_arquivo': arquivo.nome,
+          'code': 'TIPO_NAO_SUPORTADO',
+          'motivo': 'Tipo de arquivo não suportado. Envie imagens JPEG, PNG ou WebP.',
+        });
+        continue;
+      }
+      if (fotos.length >= 10) {
+        rejeitadas.add({
+          'nome_arquivo': arquivo.nome,
+          'code': 'LIMITE_FOTOS',
+          'motivo': 'A quadra já atingiu o limite de 10 fotos.',
+        });
+        continue;
+      }
+      final url = Uri.dataFromBytes(arquivo.bytes, mimeType: tipo).toString();
+      fotos.add(url);
+      aceitas.add({'id': quadraId * 100 + fotos.length, 'url': url, 'principal': fotos.length == 1});
+    }
+    quadra['fotos'] = fotos;
+    return {'fotos': aceitas, 'rejeitadas': rejeitadas};
+  }
 
   static Future<QuadraDetalhe> detalhe(int quadraId) async {
     await Future<void>.delayed(_atraso);
