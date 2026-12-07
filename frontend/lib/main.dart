@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:muzzi_tennis/core/app_theme.dart';
 import 'package:muzzi_tennis/pages/cadastro_login_page.dart';
 import 'package:muzzi_tennis/pages/cadastro_quadras_page.dart';
+import 'package:muzzi_tennis/pages/avaliar_reserva_page.dart';
 import 'package:muzzi_tennis/pages/cancelamento_reserva_page.dart';
 import 'package:muzzi_tennis/pages/detalhes_quadra_page.dart';
 import 'package:muzzi_tennis/pages/inicio_page.dart';
@@ -30,6 +31,13 @@ Route<dynamic>? gerarRota(RouteSettings settings) {
     return MaterialPageRoute(
       settings: const RouteSettings(name: '/quadras'),
       builder: (_) => const QuadrasPage(),
+    );
+  }
+
+  if (uri.path == '/avaliar-reserva') {
+    return MaterialPageRoute(
+      settings: settings,
+      builder: (_) => AvaliarReservaPage(codigo: uri.queryParameters['codigo']),
     );
   }
 
