@@ -196,6 +196,9 @@ class HorarioQuadra {
   final double precoEfetivo;
   final String status;
 
+  /// Preço próprio do horário; `null` usa o preço da quadra (contrato 6.11).
+  final double? preco;
+
   const HorarioQuadra({
     required this.id,
     required this.data,
@@ -203,6 +206,7 @@ class HorarioQuadra {
     required this.horaFim,
     required this.precoEfetivo,
     required this.status,
+    this.preco,
   });
 
   factory HorarioQuadra.fromJson(Map<String, dynamic> json) {
@@ -213,10 +217,67 @@ class HorarioQuadra {
       horaFim: json['hora_fim'] as String,
       precoEfetivo: _numero(json['preco_efetivo']),
       status: json['status'] as String,
+      preco: json['preco'] == null ? null : _numero(json['preco']),
     );
   }
 
   bool get disponivel => status == 'disponivel';
+  bool get reservado => status == 'reservado';
+  bool get bloqueado => status == 'bloqueado';
+
+  /// Início do horário, no horário local da quadra.
+  DateTime get inicio {
+    final partes = horaInicio.split(':');
+    return DateTime(data.year, data.month, data.day, int.parse(partes[0]), int.parse(partes[1]));
+  }
+
+  /// Já começou: o dono não pode mais bloquear, mudar o preço nem remover.
+  bool get passado => !inicio.isAfter(DateTime.now());
+}
+
+/// Horário que o `POST /quadras/{id}/horarios` não criou (contrato 6.11.1).
+class HorarioIgnorado {
+  final DateTime data;
+  final String horaInicio;
+  final String code;
+  final String motivo;
+
+  const HorarioIgnorado({
+    required this.data,
+    required this.horaInicio,
+    required this.code,
+    required this.motivo,
+  });
+
+  factory HorarioIgnorado.fromJson(Map<String, dynamic> json) {
+    return HorarioIgnorado(
+      data: DateTime.parse(json['data'] as String),
+      horaInicio: json['hora_inicio'] as String,
+      code: (json['code'] ?? '') as String,
+      motivo: (json['motivo'] ?? '') as String,
+    );
+  }
+}
+
+/// Resposta da geração de horários em lote (contrato 6.11.1).
+class ResultadoGeracaoHorarios {
+  final List<HorarioQuadra> criados;
+  final List<HorarioIgnorado> ignorados;
+
+  const ResultadoGeracaoHorarios({required this.criados, required this.ignorados});
+
+  factory ResultadoGeracaoHorarios.fromJson(Map<String, dynamic> json) {
+    return ResultadoGeracaoHorarios(
+      criados: ((json['criados'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(HorarioQuadra.fromJson)
+          .toList(),
+      ignorados: ((json['ignorados'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(HorarioIgnorado.fromJson)
+          .toList(),
+    );
+  }
 }
 
 class Avaliacao {

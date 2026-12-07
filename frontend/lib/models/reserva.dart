@@ -41,6 +41,7 @@ class Reserva {
   final String horaFim;
   final String clienteNome;
   final String clienteEmail;
+  final String? clienteTelefone;
   final int? quadraId;
 
   /// Prazo para pagar a reserva aguardando pagamento, no horário local.
@@ -66,6 +67,7 @@ class Reserva {
     required this.horaFim,
     required this.clienteNome,
     required this.clienteEmail,
+    this.clienteTelefone,
     this.quadraId,
     this.expiraEm,
     this.avaliacao,
@@ -98,6 +100,7 @@ class Reserva {
       horaFim: _hhmm(horario['hora_fim'] as String),
       clienteNome: cliente['nome'] as String,
       clienteEmail: cliente['email'] as String,
+      clienteTelefone: cliente['telefone'] as String?,
       quadraId: quadra['id'] as int?,
       expiraEm: json['expira_em'] is String
           ? DateTime.tryParse(json['expira_em'] as String)?.toLocal()
@@ -175,6 +178,33 @@ extension FimDaReserva on Reserva {
   DateTime get fim {
     final partes = horaFim.split(':');
     return DateTime(data.year, data.month, data.day, int.parse(partes[0]), int.parse(partes[1]));
+  }
+}
+
+/// Página de `GET /quadras/minhas/reservas` (contrato 6.17).
+class PaginaReservas {
+  final List<Reserva> itens;
+  final int total;
+  final int pagina;
+  final int totalPaginas;
+
+  const PaginaReservas({
+    required this.itens,
+    required this.total,
+    required this.pagina,
+    required this.totalPaginas,
+  });
+
+  factory PaginaReservas.fromJson(Map<String, dynamic> json) {
+    return PaginaReservas(
+      itens: ((json['itens'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(Reserva.fromJson)
+          .toList(),
+      total: ((json['total'] ?? 0) as num).toInt(),
+      pagina: ((json['pagina'] ?? 1) as num).toInt(),
+      totalPaginas: ((json['total_paginas'] ?? 0) as num).toInt(),
+    );
   }
 }
 

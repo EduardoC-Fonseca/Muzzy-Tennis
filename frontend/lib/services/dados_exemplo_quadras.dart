@@ -149,25 +149,16 @@ class DadosExemploQuadras {
     });
   }
 
-  static final Map<int, HorarioQuadra> _horariosGerados = {};
-  static final Set<int> _horariosReservados = {};
-
   /// Dados brutos da quadra de exemplo (formato do contrato), ou `null`.
   static Map<String, dynamic>? quadraBruta(int quadraId) =>
       _quadras.where((q) => q['id'] == quadraId).firstOrNull;
-
-  /// Horário já exibido na disponibilidade, ou `null` se não existe ou está ocupado.
-  static HorarioQuadra? horarioLivre(int horarioId) =>
-      _horariosReservados.contains(horarioId) ? null : _horariosGerados[horarioId];
-
-  static void ocuparHorario(int horarioId) => _horariosReservados.add(horarioId);
-
-  static void liberarHorario(int horarioId) => _horariosReservados.remove(horarioId);
 
   /// Cadastro de quadra no modo de exemplo (o mesmo papel do `POST /quadras`):
   /// a quadra entra na lista e aparece na busca enquanto o app estiver aberto.
   static Future<Map<String, dynamic>> cadastrar(Map<String, Object?> dados) async {
     await Future<void>.delayed(_atraso);
+    // Semeia antes de incluir a quadra nova, para ela começar sem horários.
+    _semearHorarios();
     final id = _quadras.map((q) => q['id'] as int).fold(0, (maior, atual) => atual > maior ? atual : maior) + 1;
     final cep = (dados['cep'] as String).replaceAll(RegExp(r'\D'), '');
     final quadra = <String, dynamic>{
@@ -241,44 +232,240 @@ class DadosExemploQuadras {
     });
   }
 
-  /// Gera horários de 1 hora das 07:00 às 22:00 e retira alguns, como se já
-  /// estivessem reservados. Horários que já começaram também não aparecem.
+  // ------------------------------------------------------------ horários
+
+  /// Horários guardados no modo de exemplo, por id. Começam com os próximos
+  /// 21 dias de cada quadra de exemplo, das 07:00 às 22:00; alguns já vêm
+  /// bloqueados pelo dono. Quadras cadastradas no modo de exemplo começam sem
+  /// horários, como na API.
+  static final Map<int, _HorarioExemplo> _horarios = {};
+  static bool _horariosSemeados = false;
+
+  /// Horários que já tiveram reserva: a API não deixa removê-los.
+  static final Set<int> _horariosComHistorico = {};
+
+  static int _idHorario(int quadraId, DateTime dia, int hora, int minuto) =>
+      quadraId * 1000000000000 + (dia.year * 10000 + dia.month * 100 + dia.day) * 10000 + hora * 100 + minuto;
+
+  static void _semearHorarios() {
+    if (_horariosSemeados) return;
+    _horariosSemeados = true;
+    final hoje = DateTime.now();
+    for (final quadra in List.of(_quadras)) {
+      final quadraId = quadra['id'] as int;
+      final preco = (quadra['preco_hora'] as num).toDouble();
+      for (var d = 0; d < 21; d++) {
+        final dia = DateTime(hoje.year, hoje.month, hoje.day + d);
+        for (var hora = 7; hora < 22; hora++) {
+          final id = _idHorario(quadraId, dia, hora, 0);
+          _horarios[id] = _HorarioExemplo(
+            id: id,
+            quadraId: quadraId,
+            data: dia,
+            minutoInicio: hora * 60,
+            // Noite mais cara, para mostrar o preço próprio do horário.
+            preco: hora >= 18 ? preco + 20 : null,
+            status: (dia.day + hora + quadraId) % 4 == 0 ? 'bloqueado' : 'disponivel',
+          );
+        }
+      }
+    }
+  }
+
+  static HorarioQuadra _paraHorario(_HorarioExemplo h) {
+    final quadra = quadraBruta(h.quadraId);
+    final precoQuadra = ((quadra?['preco_hora'] ?? 0) as num).toDouble();
+    return HorarioQuadra(
+      id: h.id,
+      data: h.data,
+      horaInicio: _hhmm(h.minutoInicio),
+      horaFim: _hhmm(h.minutoInicio + 60),
+      precoEfetivo: h.preco ?? precoQuadra,
+      status: h.status,
+      preco: h.preco,
+    );
+  }
+
+  static String _hhmm(int minutos) =>
+      '${(minutos ~/ 60).toString().padLeft(2, '0')}:${(minutos % 60).toString().padLeft(2, '0')}';
+
+  static List<_HorarioExemplo> _doPeriodo(int quadraId, DateTime inicio, DateTime fim) {
+    _semearHorarios();
+    final primeiro = DateTime(inicio.year, inicio.month, inicio.day);
+    final ultimo = DateTime(fim.year, fim.month, fim.day);
+    return _horarios.values
+        .where((h) => h.quadraId == quadraId && !h.data.isBefore(primeiro) && !h.data.isAfter(ultimo))
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+  }
+
+  /// Disponibilidade para o cliente: só horários livres que ainda não começaram.
   static Future<List<HorarioQuadra>> horarios(
     int quadraId, {
     required DateTime inicio,
     required DateTime fim,
   }) async {
     await Future<void>.delayed(_atraso);
-    final quadra = _quadras.where((q) => q['id'] == quadraId).firstOrNull;
-    if (quadra == null) {
+    if (quadraBruta(quadraId) == null) {
       throw Exception('Quadra não encontrada ou indisponível para consulta.');
     }
+    return _doPeriodo(quadraId, inicio, fim)
+        .map(_paraHorario)
+        .where((h) => h.disponivel && !h.passado)
+        .toList();
+  }
+
+  /// Visão do dono: todos os status, inclusive os horários que já passaram.
+  static Future<List<HorarioQuadra>> horariosDoDono(
+    int quadraId, {
+    required DateTime inicio,
+    required DateTime fim,
+  }) async {
+    await Future<void>.delayed(_atraso);
+    if (quadraBruta(quadraId) == null) throw Exception('Quadra não encontrada.');
+    return _doPeriodo(quadraId, inicio, fim).map(_paraHorario).toList();
+  }
+
+  /// Geração em lote (o mesmo papel do `POST /quadras/{id}/horarios`).
+  static Future<Map<String, dynamic>> gerarHorarios(
+    int quadraId, {
+    required DateTime dataInicio,
+    required DateTime dataFim,
+    required Set<int> diasSemana,
+    required int minutoAbertura,
+    required int minutoFechamento,
+    double? preco,
+  }) async {
+    await Future<void>.delayed(_atraso);
+    _semearHorarios();
+    if (quadraBruta(quadraId) == null) throw Exception('Quadra não encontrada.');
+    final criados = <Map<String, dynamic>>[];
+    final ignorados = <Map<String, dynamic>>[];
     final agora = DateTime.now();
-    final lista = <HorarioQuadra>[];
-    var dia = DateTime(inicio.year, inicio.month, inicio.day);
-    final ultimo = DateTime(fim.year, fim.month, fim.day);
+    var dia = DateTime(dataInicio.year, dataInicio.month, dataInicio.day);
+    final ultimo = DateTime(dataFim.year, dataFim.month, dataFim.day);
+    var algumDia = false;
     while (!dia.isAfter(ultimo)) {
-      for (var hora = 7; hora < 22; hora++) {
-        // Id estável (quadra + data + hora), para a reserva de exemplo achar o horário.
-        final id = quadraId * 10000000000 + (dia.year * 10000 + dia.month * 100 + dia.day) * 100 + hora;
-        final ocupado = (dia.day + hora + quadraId) % 4 == 0 || _horariosReservados.contains(id);
-        final comeco = DateTime(dia.year, dia.month, dia.day, hora);
-        if (ocupado || !comeco.isAfter(agora)) continue;
-        final horario = HorarioQuadra(
-          id: id,
-          data: dia,
-          horaInicio: '${hora.toString().padLeft(2, '0')}:00',
-          horaFim: '${(hora + 1).toString().padLeft(2, '0')}:00',
-          precoEfetivo: (quadra['preco_hora'] as num).toDouble() + (hora >= 18 ? 20 : 0),
-          status: 'disponivel',
-        );
-        _horariosGerados[id] = horario;
-        lista.add(horario);
+      if (diasSemana.contains(dia.weekday)) {
+        algumDia = true;
+        for (var inicio = minutoAbertura; inicio + 60 <= minutoFechamento; inicio += 60) {
+          final id = _idHorario(quadraId, dia, inicio ~/ 60, inicio % 60);
+          final base = {'data': _data(dia), 'hora_inicio': _hhmm(inicio), 'hora_fim': _hhmm(inicio + 60)};
+          final comeco = DateTime(dia.year, dia.month, dia.day, inicio ~/ 60, inicio % 60);
+          final sobreposto = _horarios.values.where((h) =>
+              h.quadraId == quadraId &&
+              h.data == dia &&
+              h.minutoInicio != inicio &&
+              h.minutoInicio < inicio + 60 &&
+              inicio < h.minutoInicio + 60).firstOrNull;
+          if (_horarios.containsKey(id)) {
+            ignorados.add({...base, 'code': 'HORARIO_JA_CADASTRADO', 'motivo': 'Já existe um horário com este início.'});
+          } else if (sobreposto != null) {
+            ignorados.add({
+              ...base,
+              'code': 'HORARIO_SOBREPOSTO',
+              'motivo': 'Sobrepõe o horário ${_hhmm(sobreposto.minutoInicio)}–${_hhmm(sobreposto.minutoInicio + 60)}.',
+            });
+          } else if (!comeco.isAfter(agora)) {
+            ignorados.add({...base, 'code': 'HORARIO_PASSADO', 'motivo': 'O horário já passou.'});
+          } else {
+            final novo = _HorarioExemplo(
+              id: id,
+              quadraId: quadraId,
+              data: dia,
+              minutoInicio: inicio,
+              preco: preco,
+              status: 'disponivel',
+            );
+            _horarios[id] = novo;
+            final horario = _paraHorario(novo);
+            criados.add({
+              ...base,
+              'id': id,
+              'quadra_id': quadraId,
+              'preco': preco,
+              'preco_efetivo': horario.precoEfetivo,
+              'status': 'disponivel',
+            });
+          }
+        }
       }
       dia = DateTime(dia.year, dia.month, dia.day + 1);
     }
-    return lista;
+    if (!algumDia) {
+      throw const _ErroExemplo(422, 'PERIODO_SEM_DATAS', 'O período não contém nenhum dos dias escolhidos.');
+    }
+    return {'criados': criados, 'ignorados': ignorados};
   }
+
+  static _HorarioExemplo _horarioAlteravel(int quadraId, int horarioId) {
+    _semearHorarios();
+    final horario = _horarios[horarioId];
+    if (horario == null || horario.quadraId != quadraId) {
+      throw const _ErroExemplo(404, 'HORARIO_NAO_ENCONTRADO', 'Horário não encontrado.');
+    }
+    if (horario.status == 'reservado') {
+      throw const _ErroExemplo(409, 'HORARIO_RESERVADO', 'Este horário está reservado e não pode ser alterado.');
+    }
+    if (_paraHorario(horario).passado) {
+      throw const _ErroExemplo(409, 'HORARIO_PASSADO', 'Este horário já passou.');
+    }
+    return horario;
+  }
+
+  /// Bloquear, desbloquear ou mudar o preço (o mesmo papel do PATCH).
+  static Future<HorarioQuadra> alterarHorario(
+    int quadraId,
+    int horarioId, {
+    String? status,
+    double? preco,
+    bool limparPreco = false,
+  }) async {
+    await Future<void>.delayed(_atraso);
+    final horario = _horarioAlteravel(quadraId, horarioId);
+    if (status != null) horario.status = status;
+    if (limparPreco) {
+      horario.preco = null;
+    } else if (preco != null) {
+      horario.preco = preco;
+    }
+    return _paraHorario(horario);
+  }
+
+  static Future<void> removerHorario(int quadraId, int horarioId) async {
+    await Future<void>.delayed(_atraso);
+    _horarioAlteravel(quadraId, horarioId);
+    if (_horariosComHistorico.contains(horarioId)) {
+      throw const _ErroExemplo(
+        409,
+        'HORARIO_COM_HISTORICO',
+        'Este horário já teve reservas e não pode ser removido. Bloqueie-o.',
+      );
+    }
+    _horarios.remove(horarioId);
+  }
+
+  /// Horário livre e futuro para a reserva de exemplo, ou `null`.
+  static HorarioQuadra? horarioLivre(int horarioId) {
+    _semearHorarios();
+    final horario = _horarios[horarioId];
+    if (horario == null) return null;
+    final convertido = _paraHorario(horario);
+    return convertido.disponivel && !convertido.passado ? convertido : null;
+  }
+
+  static void ocuparHorario(int horarioId) {
+    _horarios[horarioId]?.status = 'reservado';
+    _horariosComHistorico.add(horarioId);
+  }
+
+  static void liberarHorario(int horarioId) {
+    final horario = _horarios[horarioId];
+    if (horario != null && horario.status == 'reservado') horario.status = 'disponivel';
+  }
+
+  static String _data(DateTime dia) =>
+      '${dia.year}-${dia.month.toString().padLeft(2, '0')}-${dia.day.toString().padLeft(2, '0')}';
 
   /// Registra uma avaliação feita na tela de avaliação (modo de exemplo) e
   /// recalcula o resumo da quadra, como a API faz.
@@ -318,3 +505,35 @@ class DadosExemploQuadras {
     return AvaliacoesQuadra.fromJson(dados);
   }
 }
+
+class _HorarioExemplo {
+  final int id;
+  final int quadraId;
+  final DateTime data;
+  final int minutoInicio;
+  double? preco;
+  String status;
+
+  _HorarioExemplo({
+    required this.id,
+    required this.quadraId,
+    required this.data,
+    required this.minutoInicio,
+    required this.preco,
+    required this.status,
+  });
+}
+
+/// Erro do modo de exemplo no mesmo formato da API (`statusCode`, `code`).
+/// O serviço de horários converte para a exceção da tela.
+class _ErroExemplo implements Exception {
+  final int statusCode;
+  final String code;
+  final String mensagem;
+
+  const _ErroExemplo(this.statusCode, this.code, this.mensagem);
+}
+
+/// Permite ao serviço de horários ler o erro do modo de exemplo.
+({int statusCode, String code, String mensagem})? lerErroExemplo(Object erro) =>
+    erro is _ErroExemplo ? (statusCode: erro.statusCode, code: erro.code, mensagem: erro.mensagem) : null;

@@ -294,6 +294,23 @@ class _MinhasQuadrasPageState extends State<MinhasQuadrasPage> {
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => Navigator.pushNamed(
+                context,
+                '/horarios-quadra?id=${(quadra['id'] as num).toInt()}',
+              ),
+              icon: const Icon(Icons.schedule_rounded),
+              label: const Text('HORÁRIOS'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.verdeMuzziTennis,
+                foregroundColor: AppTheme.fundoPreto,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+              ),
+            ),
+          ),
         ],
       ),
     );
