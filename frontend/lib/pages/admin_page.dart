@@ -741,8 +741,6 @@ class _AdminPageState extends State<AdminPage> {
           return const SizedBox.shrink();
         }
 
-        final total = dados['total'] as int;
-
         final reservas = (dados['itens'] as List)
           .whereType<Map<String, dynamic>>()
           .toList();
