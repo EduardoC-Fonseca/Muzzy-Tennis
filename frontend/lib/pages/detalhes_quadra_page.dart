@@ -533,7 +533,7 @@ class _DetalhesQuadraPageState extends State<DetalhesQuadraPage> {
                         style: GoogleFonts.barlow(fontSize: 13, color: corTexto),
                       ),
                       Text(
-                        quantidade == null ? '·' : (semHorario ? 'lotado' : '$quantidade livres'),
+                        quantidade == null ? '·' : (semHorario ? 'sem horários' : '$quantidade livres'),
                         style: GoogleFonts.barlow(
                           fontSize: 11,
                           color: selecionado ? AppTheme.fundoPreto : AppTheme.textoCinza,
