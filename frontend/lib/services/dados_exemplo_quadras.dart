@@ -179,6 +179,33 @@ class DadosExemploQuadras {
     return lista;
   }
 
+  /// Registra uma avaliação feita na tela de avaliação (modo de exemplo) e
+  /// recalcula o resumo da quadra, como a API faz.
+  static Map<String, Object> registrarAvaliacao(int quadraId, Map<String, dynamic> avaliacao) {
+    final pagina = _avaliacoes[quadraId]?['avaliacoes'] as Map?;
+    final anteriores = ((pagina?['itens'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final itens = <Map<String, dynamic>>[avaliacao, ...anteriores];
+    final distribuicao = <String, int>{
+      for (var nota = 1; nota <= 5; nota++) '$nota': itens.where((item) => item['nota'] == nota).length,
+    };
+    final soma = itens.fold<int>(0, (total, item) => total + (item['nota'] as int));
+    final media = (soma / itens.length * 10).round() / 10;
+    _avaliacoes[quadraId] = {
+      'quadra_id': quadraId,
+      'nota_media': media,
+      'total_avaliacoes': itens.length,
+      'distribuicao': distribuicao,
+      'avaliacoes': {
+        'itens': itens,
+        'total': itens.length,
+        'pagina': 1,
+        'por_pagina': 20,
+        'total_paginas': 1,
+      },
+    };
+    return {'nota_media': media, 'total_avaliacoes': itens.length, 'distribuicao': distribuicao};
+  }
+
   static Future<AvaliacoesQuadra> avaliacoes(int quadraId) async {
     await Future<void>.delayed(_atraso);
     final dados = _avaliacoes[quadraId] ??
