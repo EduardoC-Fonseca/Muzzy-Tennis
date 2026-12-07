@@ -1,0 +1,38 @@
+# Muzzi Tennis — Front-end (Flutter Web)
+
+## Como rodar
+
+```powershell
+cd frontend
+flutter pub get
+flutter run -d chrome --web-port 8080
+```
+
+O app chama a API por caminhos relativos (`/api/...`). No `docker-compose.yml` da raiz, o nginx do front repassa `/api/` para o backend, então a integração completa se testa com `docker compose up -d --build` (na raiz) em <http://localhost:8080>. No `flutter run`, as telas abrem, mas as chamadas à API não chegam ao backend.
+
+### Sem o backend: dados de exemplo
+
+Para ver as telas de quadras (listagem, detalhes, horários e avaliações) sem o Docker:
+
+```powershell
+flutter run -d chrome --web-port 8080 --dart-define=DADOS_EXEMPLO=true
+```
+
+Os dados ficam em `lib/services/dados_exemplo_quadras.dart` e seguem o formato do contrato da API ([`docs/integracao_frontend.md`](../docs/integracao_frontend.md)). Sem a opção, o app usa sempre a API.
+
+## Telas de quadras
+
+| Rota | Tela | Tarefas |
+|---|---|---|
+| `/quadras` | Listagem com filtros de cidade, piso e cobertura e paginação | 45, 56 |
+| `/quadra?id=` | Detalhes, horários livres por semana e avaliações | 45, 56, 40 |
+
+## Easter egg: Muzzi Open
+
+Clique **5 vezes seguidas no logo** da barra de navegação (em até 3 segundos), ou abra `/#/muzzi-open`. Escolha um dos seis personagens da equipe e jogue uma partida de tênis contra o computador:
+
+- mova-se com **← →** (ou **A** e **D**) ou com os botões na tela; a raquetada sai sozinha quando a bola chega perto;
+- pontuação de tênis (15, 30, 40, iguais e vantagem), melhor de 3 games;
+- cada personagem tem velocidade e força próprias (`lib/models/personagem_muzzi.dart`).
+
+Os personagens ficam em `lib/assets/personagem_*.svg`.

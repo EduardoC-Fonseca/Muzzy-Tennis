@@ -1,0 +1,201 @@
+/// Reserva como a API a devolve (`ReservaPublica`, contrato 6.12) e as regras de
+/// exibição do cancelamento (contrato 6.14 e 7.12).
+library;
+
+/// Antecedência mínima para cancelar uma reserva confirmada. A API faz a mesma
+/// verificação: aqui serve só para esconder o botão de cancelar.
+const int antecedenciaCancelamentoHoras = 24;
+
+enum StatusReserva {
+  aguardandoPagamento('aguardando_pagamento', 'Aguardando pagamento'),
+  confirmada('confirmada', 'Confirmada'),
+  cancelada('cancelada', 'Cancelada'),
+  expirada('expirada', 'Expirada'),
+  concluida('concluida', 'Concluída');
+
+  const StatusReserva(this.api, this.rotulo);
+
+  final String api;
+  final String rotulo;
+
+  static StatusReserva fromApi(String valor) {
+    return StatusReserva.values.firstWhere(
+      (status) => status.api == valor,
+      orElse: () => throw FormatException('Status de reserva inválido: $valor'),
+    );
+  }
+}
+
+class Reserva {
+  final String codigo;
+  final StatusReserva status;
+  final int quantidadeJogadores;
+  final double valorTotal;
+  final String? observacoes;
+  final String quadraNome;
+  final String quadraEndereco;
+  final DateTime data;
+  final String horaInicio;
+  final String horaFim;
+  final String clienteNome;
+  final String clienteEmail;
+
+  const Reserva({
+    required this.codigo,
+    required this.status,
+    required this.quantidadeJogadores,
+    required this.valorTotal,
+    required this.observacoes,
+    required this.quadraNome,
+    required this.quadraEndereco,
+    required this.data,
+    required this.horaInicio,
+    required this.horaFim,
+    required this.clienteNome,
+    required this.clienteEmail,
+  });
+
+  factory Reserva.fromJson(Map<String, dynamic> json) {
+    final quadra = json['quadra'] as Map<String, dynamic>;
+    final horario = json['horario'] as Map<String, dynamic>;
+    final cliente = json['cliente'] as Map<String, dynamic>;
+    final dataHorario = DateTime.parse(horario['data'] as String);
+
+    final rua = [quadra['endereco'], quadra['numero']]
+        .whereType<String>()
+        .where((parte) => parte.trim().isNotEmpty)
+        .join(', ');
+    final endereco = '$rua - ${quadra['bairro']}, '
+        '${quadra['cidade']}/${quadra['estado']}';
+
+    return Reserva(
+      codigo: json['codigo'] as String,
+      status: StatusReserva.fromApi(json['status'] as String),
+      quantidadeJogadores: json['quantidade_jogadores'] as int,
+      valorTotal: lerValor(json['valor_total']),
+      observacoes: json['observacoes'] as String?,
+      quadraNome: quadra['nome'] as String,
+      quadraEndereco: endereco,
+      data: DateTime(dataHorario.year, dataHorario.month, dataHorario.day),
+      horaInicio: _hhmm(horario['hora_inicio'] as String),
+      horaFim: _hhmm(horario['hora_fim'] as String),
+      clienteNome: cliente['nome'] as String,
+      clienteEmail: cliente['email'] as String,
+    );
+  }
+
+  /// Início do horário, no horário local da quadra.
+  DateTime get inicio {
+    final partes = horaInicio.split(':');
+    return DateTime(
+      data.year,
+      data.month,
+      data.day,
+      int.parse(partes[0]),
+      int.parse(partes[1]),
+    );
+  }
+
+  /// Até quando uma reserva confirmada pode ser cancelada com estorno.
+  DateTime? get cancelavelAte {
+    if (status != StatusReserva.confirmada) return null;
+    return inicio.subtract(const Duration(hours: antecedenciaCancelamentoHoras));
+  }
+
+  /// `null` quando a reserva pode ser cancelada; senão, o mesmo código de erro que a
+  /// API devolveria no cancelamento.
+  String? motivoNaoCancelavel({DateTime? agora}) {
+    switch (status) {
+      case StatusReserva.aguardandoPagamento:
+        return null;
+      case StatusReserva.confirmada:
+        final momento = agora ?? DateTime.now();
+        final antecedencia = inicio.difference(momento);
+        return antecedencia >= const Duration(hours: antecedenciaCancelamentoHoras)
+            ? null
+            : 'PRAZO_CANCELAMENTO_EXCEDIDO';
+      case StatusReserva.cancelada:
+        return 'RESERVA_CANCELADA';
+      case StatusReserva.expirada:
+        return 'RESERVA_EXPIRADA';
+      case StatusReserva.concluida:
+        return 'RESERVA_CONCLUIDA';
+    }
+  }
+
+  bool podeCancelar({DateTime? agora}) =>
+      motivoNaoCancelavel(agora: agora) == null;
+}
+
+class CancelamentoResultado {
+  final double valorEstorno;
+  final Reserva reserva;
+
+  const CancelamentoResultado({
+    required this.valorEstorno,
+    required this.reserva,
+  });
+
+  factory CancelamentoResultado.fromJson(Map<String, dynamic> json) {
+    final cancelamento = json['cancelamento'] as Map<String, dynamic>;
+    return CancelamentoResultado(
+      valorEstorno: lerValor(cancelamento['valor_estorno']),
+      reserva: Reserva.fromJson(json['reserva'] as Map<String, dynamic>),
+    );
+  }
+}
+
+/// Texto exibido quando a reserva não pode ser cancelada.
+String mensagemNaoCancelavel(String code) {
+  switch (code) {
+    case 'PRAZO_CANCELAMENTO_EXCEDIDO':
+      return 'O prazo para cancelar terminou: o cancelamento só é permitido até '
+          '$antecedenciaCancelamentoHoras horas antes do início.';
+    case 'RESERVA_CANCELADA':
+      return 'Esta reserva já foi cancelada.';
+    case 'RESERVA_EXPIRADA':
+      return 'O prazo de pagamento terminou e a reserva expirou.';
+    case 'RESERVA_CONCLUIDA':
+      return 'Esta reserva já foi concluída.';
+    default:
+      return 'Esta reserva não pode ser cancelada.';
+  }
+}
+
+/// Mensagem de sucesso do cancelamento, com o estorno quando houver.
+String mensagemCancelamentoSucesso(double valorEstorno) {
+  final estorno = valorEstorno > 0
+      ? ' Estorno de ${formatarReais(valorEstorno)} solicitado.'
+      : '';
+  return 'Reserva cancelada com sucesso.$estorno';
+}
+
+/// `R$ 1.234,50`.
+String formatarReais(num valor) {
+  final partes = valor.toStringAsFixed(2).split('.');
+  final inteiros = partes[0].replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => '.',
+  );
+  return 'R\$ $inteiros,${partes[1]}';
+}
+
+/// `dd/MM/yyyy`.
+String formatarData(DateTime data) {
+  String dois(int n) => n.toString().padLeft(2, '0');
+  return '${dois(data.day)}/${dois(data.month)}/${data.year}';
+}
+
+/// `dd/MM/yyyy às HH:mm`.
+String formatarDataHora(DateTime data) {
+  String dois(int n) => n.toString().padLeft(2, '0');
+  return '${formatarData(data)} às ${dois(data.hour)}:${dois(data.minute)}';
+}
+
+/// A API envia dinheiro como string (`"80.00"`).
+double lerValor(Object? valor) {
+  if (valor is num) return valor.toDouble();
+  return double.parse(valor as String);
+}
+
+String _hhmm(String hora) => hora.length >= 5 ? hora.substring(0, 5) : hora;

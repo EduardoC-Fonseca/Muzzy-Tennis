@@ -1,0 +1,73 @@
+name: muzzi-tennis
+services:
+  db:
+    container_name: muzzi-db
+    image: mysql:8.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3306:3306"
+    environment:
+      # Mesmos padrões do backend/.env.example. Para outros valores, rode com
+      # "docker compose --env-file backend/.env up --build".
+      MYSQL_DATABASE: ${DB_NAME:-muzzi_tennis}
+      MYSQL_USER: ${DB_USER:-muzzi}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-muzzi}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - muzzi-network  
+
+  api:
+    container_name: muzzi-backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - muzzi-network
+    volumes:
+      - ./backend/uploads:/app/uploads
+
+  frontend:
+    container_name: muzzi-frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    networks:
+      - muzzi-network
+
+volumes:
+  mysql_data:
+
+networks:
+  muzzi-network:
+    name: muzzi-network
+    driver: bridge
