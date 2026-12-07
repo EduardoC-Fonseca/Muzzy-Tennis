@@ -117,41 +117,50 @@ class _ListaReservasDonoState extends State<_ListaReservasDono> {
 
   @override
   Widget build(BuildContext context) {
+    final larguraTela = MediaQuery.sizeOf(context).width;
+    final margemHorizontal = larguraTela < 600 ? 16.0 : larguraTela < 900 ? 24.0 : 48.0;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'ÁREA DO PROPRIETÁRIO',
-                style: GoogleFonts.barlowCondensed(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 2,
-                  color: AppTheme.verdeMuzziTennis,
-                ),
+      padding: EdgeInsets.fromLTRB(
+        margemHorizontal,
+        24,
+        margemHorizontal,
+        40,
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'ÁREA DO PROPRIETÁRIO',
+              style: GoogleFonts.barlowCondensed(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 2,
+                color: AppTheme.verdeMuzziTennis,
               ),
-              Text(
-                'RESERVAS DAS MINHAS QUADRAS',
-                style: GoogleFonts.barlowCondensed(
-                  fontSize: 44,
-                  fontWeight: FontWeight.w900,
-                  color: AppTheme.textoBranco,
-                ),
+            ),
+            Text(
+              'RESERVAS DAS MINHAS QUADRAS',
+              style: GoogleFonts.barlowCondensed(
+                fontSize: larguraTela < 600 ? 32 : 44,
+                fontWeight: FontWeight.w900,
+                color: AppTheme.textoBranco,
               ),
-              Text(
-                'Veja quem reservou, quando e como falar com o cliente.',
-                style: GoogleFonts.barlow(fontSize: 16, color: AppTheme.textoCinza),
+            ),
+            Text(
+              'Veja quem reservou, quando e como falar com o cliente.',
+              style: GoogleFonts.barlow(
+                fontSize: 16,
+                color: AppTheme.textoCinza,
               ),
-              const SizedBox(height: 20),
-              _filtros(),
-              const SizedBox(height: 20),
-              _conteudo(),
-            ],
-          ),
+            ),
+            const SizedBox(height: 20),
+            _filtros(),
+            const SizedBox(height: 20),
+            _conteudo(),
+          ],
         ),
       ),
     );
@@ -241,7 +250,7 @@ class _ListaReservasDonoState extends State<_ListaReservasDono> {
       duration: const Duration(milliseconds: 150),
       opacity: _carregando ? 0.4 : 1,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             resultado.total == 1 ? '1 reserva' : '${resultado.total} reservas',
@@ -324,97 +333,204 @@ class _CartaoReserva extends StatelessWidget {
   Widget build(BuildContext context) {
     final dia = reserva.data;
     final telefone = reserva.clienteTelefone;
-    final estiloInfo = GoogleFonts.barlow(fontSize: 14, color: AppTheme.textoCinza);
+
+    final estiloInfo = GoogleFonts.barlow(
+      fontSize: 14,
+      color: AppTheme.textoCinza,
+    );
+
+    final blocoData = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${_diasSemana[dia.weekday - 1]}, ${formatarData(dia).substring(0, 5)}',
+          style: GoogleFonts.barlowCondensed(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textoBranco,
+          ),
+        ),
+        Text(
+          '${reserva.horaInicio} – ${reserva.horaFim}',
+          style: estiloInfo,
+        ),
+      ],
+    );
+
+    final blocoQuadra = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          reserva.quadraNome,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.barlow(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textoBranco,
+          ),
+        ),
+        Text(
+          '${reserva.codigo} · ${reserva.quantidadeJogadores} jogador(es)',
+          style: estiloInfo,
+        ),
+      ],
+    );
+
+    final blocoCliente = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.person_outline,
+              size: 16,
+              color: AppTheme.verdeMuzziTennis,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                reserva.clienteNome,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.barlow(
+                  fontSize: 15,
+                  color: AppTheme.textoBranco,
+                ),
+              ),
+            ),
+          ],
+        ),
+        SelectableText(
+          reserva.clienteEmail,
+          style: estiloInfo,
+        ),
+        if (telefone != null && telefone.trim().isNotEmpty)
+          SelectableText(
+            telefone,
+            style: estiloInfo,
+          ),
+      ],
+    );
+
+    final blocoStatus = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 4,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: _corStatus),
+          ),
+          child: Text(
+            reserva.status.rotulo.toUpperCase(),
+            style: GoogleFonts.barlowCondensed(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: _corStatus,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          formatarReais(reserva.valorTotal),
+          style: estiloInfo,
+        ),
+      ],
+    );
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
+        width: double.infinity,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: AppTheme.superficiePreta,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppTheme.bordaPreta),
         ),
-        child: Wrap(
-          spacing: 28,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 120,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final largura = constraints.maxWidth;
+
+            // Desktop: quatro grupos distribuídos horizontalmente.
+            if (largura >= 900) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    '${_diasSemana[dia.weekday - 1]}, ${formatarData(dia).substring(0, 5)}',
-                    style: GoogleFonts.barlowCondensed(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textoBranco,
+                  Expanded(
+                    flex: 2,
+                    child: blocoData,
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    flex: 3,
+                    child: blocoQuadra,
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    flex: 4,
+                    child: blocoCliente,
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    flex: 2,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: blocoStatus,
                     ),
                   ),
-                  Text('${reserva.horaInicio} – ${reserva.horaFim}', style: estiloInfo),
                 ],
-              ),
-            ),
-            SizedBox(
-              width: 220,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    reserva.quadraNome,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.barlow(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.textoBranco),
-                  ),
-                  Text('${reserva.codigo} · ${reserva.quantidadeJogadores} jogador(es)', style: estiloInfo),
-                ],
-              ),
-            ),
-            SizedBox(
-              width: 280,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              );
+            }
+
+            // Tablet: duas informações por linha.
+            if (largura >= 580) {
+              return Column(
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.person_outline, size: 16, color: AppTheme.verdeMuzziTennis),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          reserva.clienteNome,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.barlow(fontSize: 15, color: AppTheme.textoBranco),
-                        ),
-                      ),
+                      Expanded(child: blocoData),
+                      const SizedBox(width: 16),
+                      Expanded(child: blocoQuadra),
                     ],
                   ),
-                  SelectableText(reserva.clienteEmail, style: estiloInfo),
-                  if (telefone != null && telefone.trim().isNotEmpty) SelectableText(telefone, style: estiloInfo),
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: blocoCliente),
+                      const SizedBox(width: 16),
+                      Expanded(child: blocoStatus),
+                    ],
+                  ),
                 ],
-              ),
-            ),
-            Column(
+              );
+            }
+
+            // Celular: informações empilhadas.
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: _corStatus),
-                  ),
-                  child: Text(
-                    reserva.status.rotulo.toUpperCase(),
-                    style: GoogleFonts.barlowCondensed(fontSize: 13, fontWeight: FontWeight.w700, color: _corStatus),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(formatarReais(reserva.valorTotal), style: estiloInfo),
+                blocoData,
+                const SizedBox(height: 12),
+                blocoQuadra,
+                const SizedBox(height: 12),
+                blocoCliente,
+                const SizedBox(height: 12),
+                blocoStatus,
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

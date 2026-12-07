@@ -104,6 +104,9 @@ class _QuadrasPageState extends State<QuadrasPage> {
 
   @override
   Widget build(BuildContext context) {
+    final larguraTela = MediaQuery.sizeOf(context).width;
+    final margemHorizontal = larguraTela < 600 ? 16.0 : larguraTela < 900 ? 24.0 : 48.0;
+
     return Scaffold(
       backgroundColor: AppTheme.fundoPreto,
       body: Column(
@@ -111,20 +114,20 @@ class _QuadrasPageState extends State<QuadrasPage> {
           const AppNavebar(),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1200),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _cabecalho(),
-                      const SizedBox(height: 24),
-                      _barraFiltros(),
-                      const SizedBox(height: 28),
-                      _conteudo(),
-                    ],
-                  ),
+              padding: EdgeInsets.fromLTRB(
+                margemHorizontal, 24, margemHorizontal, 40,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _cabecalho(),
+                    const SizedBox(height: 24),
+                    _barraFiltros(),
+                    const SizedBox(height: 28),
+                    _conteudo(),
+                  ],
                 ),
               ),
             ),
