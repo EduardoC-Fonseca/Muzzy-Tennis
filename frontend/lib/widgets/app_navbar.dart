@@ -172,6 +172,12 @@ class AppNavebar extends StatelessWidget {
                         onPressed: () => navegar('/minhas-quadras'),
                         child: const Text('MINHAS QUADRAS'),
                       ),
+                      const SizedBox(width: 24),
+                      TextButton(
+                        style: estiloNavegacao,
+                        onPressed: () => navegar('/reservas-do-dono'),
+                        child: const Text('RESERVAS'),
+                      ),
                     ],
                     if (sessao.ehAdministrador) ...[
                       const SizedBox(width: 24),
