@@ -49,6 +49,45 @@ class ReservasService {
     return Reserva.fromJson(dados);
   }
 
+  /// `POST /reservas` (contrato 6.12): cria a reserva, que nasce aguardando
+  /// pagamento e já ocupa o horário até `expira_em`.
+  Future<Reserva> criar(NovaReserva nova) async {
+    if (usarDadosExemplo) return DadosExemploReservas.criar(nova);
+    final dados = await _enviar(
+      () => _client.post(
+        Uri.base.resolve('/api/reservas'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(nova.toJson()),
+      ),
+      sucesso: 201,
+    );
+    return Reserva.fromJson(dados);
+  }
+
+  /// `POST /reservas/{codigo}/pagamento` (contrato 6.13). O pagamento é simulado:
+  /// com [simularRecusa], a API responde `402 PAGAMENTO_RECUSADO` (CT13).
+  Future<ResultadoPagamento> pagar(
+    String codigo, {
+    required MetodoPagamento metodo,
+    bool simularRecusa = false,
+  }) async {
+    if (usarDadosExemplo) {
+      return DadosExemploReservas.pagar(codigo, metodo: metodo, simularRecusa: simularRecusa);
+    }
+    final dados = await _enviar(
+      () => _client.post(
+        Uri.parse('${_url(codigo)}/pagamento'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'metodo': metodo.api,
+          'resultado_simulado': simularRecusa ? 'recusado' : 'aprovado',
+        }),
+      ),
+      sucesso: 201,
+    );
+    return ResultadoPagamento.fromJson(dados);
+  }
+
   /// `POST /reservas/{codigo}/cancelamento`.
   Future<CancelamentoResultado> cancelar(String codigo, {String? motivo}) async {
     final motivoLimpo = motivo?.trim() ?? '';
