@@ -36,3 +36,19 @@ Clique **5 vezes seguidas no logo** da barra de navegação (em até 3 segundos)
 - cada personagem tem velocidade e força próprias (`lib/models/personagem_muzzi.dart`).
 
 Os personagens ficam em `lib/assets/personagem_*.svg`.
+
+## Avaliação da quadra
+
+Rota `/#/avaliar-reserva?codigo=MZ-...`, a mesma do link que o backend envia por e-mail quando a reserva é concluída (contrato 6.20.1). Também abre pelo botão **Avaliar quadra** na consulta de reserva da página inicial. O cliente escolhe de 1 a 5 estrelas e pode deixar um comentário de até 300 caracteres. A avaliação só é liberada para reserva concluída e não pode ser editada.
+
+Com `--dart-define=DADOS_EXEMPLO=true`, dá para testar com estes códigos:
+
+| Código | Situação |
+|---|---|
+| `MZ-AVALIAR1` | Concluída, ainda sem avaliação: mostra o formulário |
+| `MZ-AVALIADO` | Já avaliada: mostra a avaliação feita |
+| `MZ-FUTURA01` | Confirmada, com horário ainda por vir: avaliação bloqueada |
+
+Depois de avaliar a `MZ-AVALIAR1`, a nova avaliação aparece na página da **Arena Monlevade Tênis**.
+
+As fotos das quadras de exemplo são do [Pexels](https://www.pexels.com/license/) (uso livre) e carregam direto do site deles.
