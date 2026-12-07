@@ -90,6 +90,10 @@ class ImagemQuadra extends StatelessWidget {
       height: altura,
       width: double.infinity,
       fit: BoxFit.cover,
+      // Fotos de outros sites (como as de exemplo) podem não liberar CORS; aí o
+      // Flutter Web mostra a imagem com um <img> comum em vez de falhar.
+      webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+      loadingBuilder: (context, child, progresso) => progresso == null ? child : _semFoto(),
       errorBuilder: (context, error, stackTrace) => _semFoto(),
     );
   }
