@@ -52,3 +52,13 @@ Com `--dart-define=DADOS_EXEMPLO=true`, dá para testar com estes códigos:
 Depois de avaliar a `MZ-AVALIAR1`, a nova avaliação aparece na página da **Arena Monlevade Tênis**.
 
 As fotos das quadras de exemplo são do [Pexels](https://www.pexels.com/license/) (uso livre) e carregam direto do site deles.
+
+## Reserva e pagamento
+
+Na página da quadra, escolha um horário livre e clique em **Reservar**. A tela `/reservar` tem três etapas:
+
+1. **Seus dados:** jogadores (até o limite da quadra), nome, e-mail, telefone e observações opcionais. A reserva é criada com `POST /reservas` e segura o horário por 60 minutos.
+2. **Pagamento:** mostra o código da reserva e a contagem regressiva do prazo. O pagamento é simulado (Pix, crédito ou débito), e a opção **Simular pagamento recusado** demonstra o CT13.
+3. **Confirmada:** código, valor pago e até quando dá para cancelar com reembolso.
+
+Com `DADOS_EXEMPLO=true`, a reserva e o pagamento funcionam sem o backend: o horário reservado some da página da quadra, e o código criado pode ser consultado na página inicial enquanto o app estiver aberto.
