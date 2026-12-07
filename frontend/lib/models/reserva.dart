@@ -41,6 +41,10 @@ class Reserva {
   final String horaFim;
   final String clienteNome;
   final String clienteEmail;
+  final int? quadraId;
+
+  /// Prazo para pagar a reserva aguardando pagamento, no horário local.
+  final DateTime? expiraEm;
 
   /// Avaliação já feita pelo cliente (contrato 6.16), ou `null`.
   final Avaliacao? avaliacao;
@@ -62,6 +66,8 @@ class Reserva {
     required this.horaFim,
     required this.clienteNome,
     required this.clienteEmail,
+    this.quadraId,
+    this.expiraEm,
     this.avaliacao,
     this.avaliacaoPermitida = false,
   });
@@ -92,6 +98,10 @@ class Reserva {
       horaFim: _hhmm(horario['hora_fim'] as String),
       clienteNome: cliente['nome'] as String,
       clienteEmail: cliente['email'] as String,
+      quadraId: quadra['id'] as int?,
+      expiraEm: json['expira_em'] is String
+          ? DateTime.tryParse(json['expira_em'] as String)?.toLocal()
+          : null,
       avaliacao: json['avaliacao'] is Map<String, dynamic>
           ? Avaliacao.fromJson(json['avaliacao'] as Map<String, dynamic>)
           : null,
@@ -165,6 +175,85 @@ extension FimDaReserva on Reserva {
   DateTime get fim {
     final partes = horaFim.split(':');
     return DateTime(data.year, data.month, data.day, int.parse(partes[0]), int.parse(partes[1]));
+  }
+}
+
+/// Dados enviados em `POST /reservas` (contrato 6.12 e 7.10).
+class NovaReserva {
+  final int quadraId;
+  final int horarioId;
+  final int quantidadeJogadores;
+  final String nome;
+  final String email;
+  final String? telefone;
+  final String? observacoes;
+
+  const NovaReserva({
+    required this.quadraId,
+    required this.horarioId,
+    required this.quantidadeJogadores,
+    required this.nome,
+    required this.email,
+    this.telefone,
+    this.observacoes,
+  });
+
+  Map<String, Object> toJson() {
+    final telefoneLimpo = telefone?.trim() ?? '';
+    final observacoesLimpas = observacoes?.trim() ?? '';
+    return {
+      'quadra_id': quadraId,
+      'horario_id': horarioId,
+      'quantidade_jogadores': quantidadeJogadores,
+      'nome': nome.trim().split(RegExp(r'\s+')).join(' '),
+      'email': email.trim(),
+      if (telefoneLimpo.isNotEmpty) 'telefone': telefoneLimpo,
+      if (observacoesLimpas.isNotEmpty) 'observacoes': observacoesLimpas,
+    };
+  }
+}
+
+/// Formas de pagamento aceitas pela API (enum `metodo_pagamento`, contrato 6.13).
+enum MetodoPagamento {
+  pix('pix', 'Pix'),
+  cartaoCredito('cartao_credito', 'Cartão de crédito'),
+  cartaoDebito('cartao_debito', 'Cartão de débito');
+
+  const MetodoPagamento(this.api, this.rotulo);
+
+  final String api;
+  final String rotulo;
+
+  static MetodoPagamento? fromApi(String? valor) {
+    for (final metodo in values) {
+      if (metodo.api == valor) return metodo;
+    }
+    return null;
+  }
+}
+
+/// Resposta de `POST /reservas/{codigo}/pagamento` aprovado (contrato 6.13).
+class ResultadoPagamento {
+  final Reserva reserva;
+  final MetodoPagamento? metodo;
+  final String codigoTransacao;
+  final double valor;
+
+  const ResultadoPagamento({
+    required this.reserva,
+    required this.metodo,
+    required this.codigoTransacao,
+    required this.valor,
+  });
+
+  factory ResultadoPagamento.fromJson(Map<String, dynamic> json) {
+    final pagamento = json['pagamento'] as Map<String, dynamic>;
+    return ResultadoPagamento(
+      reserva: Reserva.fromJson(json['reserva'] as Map<String, dynamic>),
+      metodo: MetodoPagamento.fromApi(pagamento['metodo'] as String?),
+      codigoTransacao: (pagamento['codigo_transacao'] ?? '') as String,
+      valor: lerValor(pagamento['valor']),
+    );
   }
 }
 
