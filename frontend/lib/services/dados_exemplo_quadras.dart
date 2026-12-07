@@ -14,8 +14,14 @@ class DadosExemploQuadras {
 
   static const _atraso = Duration(milliseconds: 400);
 
+  /// Fotos reais de quadras do Pexels (licença livre, sem atribuição obrigatória:
+  /// https://www.pexels.com/license/). Carregadas direto do site do Pexels.
+  static String _pexels(String caminho) =>
+      'https://images.pexels.com/photos/$caminho?auto=compress&cs=tinysrgb&w=1260';
+
   static final List<Map<String, dynamic>> _quadras = [
     {
+      'fotos': [_pexels('209977/pexels-photo-209977.jpeg'), _pexels('13789945/pexels-photo-13789945.jpeg'), _pexels('5739115/pexels-photo-5739115.jpeg')],
       'id': 1, 'nome': 'Arena Monlevade Tênis', 'tipo_piso': 'saibro', 'coberta': false,
       'limite_jogadores': 4, 'preco_hora': 80.0,
       'endereco': 'Avenida Wilson Alvarenga', 'numero': '1200', 'bairro': 'Carneirinhos',
@@ -24,6 +30,7 @@ class DadosExemploQuadras {
           'estacionamento. Raquetes disponíveis para aluguel no local.',
     },
     {
+      'fotos': [_pexels('342360/pexels-photo-342360.jpeg'), _pexels('342361/pexels-photo-342361.jpeg')],
       'id': 2, 'nome': 'Clube Belmonte', 'tipo_piso': 'rapida', 'coberta': true,
       'limite_jogadores': 4, 'preco_hora': 120.0,
       'endereco': 'Rua Belo Horizonte', 'numero': '45', 'bairro': 'Belmonte',
@@ -31,6 +38,7 @@ class DadosExemploQuadras {
       'descricao': 'Quadra rápida coberta, ideal para dias de chuva. Piso renovado em 2026.',
     },
     {
+      'fotos': [_pexels('11915643/pexels-photo-11915643.jpeg'), _pexels('16639183/pexels-photo-16639183/free-photo-of-man-playing-tennis-on-the-court-outdoors.jpeg')],
       'id': 3, 'nome': 'Tênis Clube Vila Tanque', 'tipo_piso': 'sintetico', 'coberta': false,
       'limite_jogadores': 2, 'preco_hora': 60.0,
       'endereco': 'Rua Sete de Setembro', 'numero': null, 'bairro': 'Vila Tanque',
@@ -38,6 +46,7 @@ class DadosExemploQuadras {
       'descricao': 'Quadra sintética para simples, com rede oficial e bebedouro.',
     },
     {
+      'fotos': [_pexels('16639182/pexels-photo-16639182/free-photo-of-man-playing-tennis-on-the-court.jpeg')],
       'id': 4, 'nome': 'Itabira Tennis Center', 'tipo_piso': 'grama', 'coberta': false,
       'limite_jogadores': 4, 'preco_hora': 150.0,
       'endereco': 'Rua Água Santa', 'numero': '300', 'bairro': 'Centro',
@@ -45,6 +54,7 @@ class DadosExemploQuadras {
       'descricao': 'A única quadra de grama da região. Reserve com antecedência.',
     },
     {
+      'fotos': [_pexels('13124397/pexels-photo-13124397.jpeg'), _pexels('5741299/pexels-photo-5741299.jpeg'), _pexels('5741292/pexels-photo-5741292.jpeg')],
       'id': 5, 'nome': 'Quadra do Bairro Novo Cruzeiro', 'tipo_piso': 'saibro', 'coberta': true,
       'limite_jogadores': 4, 'preco_hora': 90.0,
       'endereco': 'Rua das Acácias', 'numero': '18', 'bairro': 'Novo Cruzeiro',
@@ -93,11 +103,15 @@ class DadosExemploQuadras {
     return buffer.toString();
   }
 
+  static List<String> _fotos(Map<String, dynamic> quadra) =>
+      ((quadra['fotos'] as List?) ?? const []).cast<String>();
+
   static Map<String, dynamic> _resumo(Map<String, dynamic> quadra) {
+    final fotos = _fotos(quadra);
     return {
       ...quadra,
       'ativa': true,
-      'foto_principal': null,
+      'foto_principal': fotos.isEmpty ? null : fotos.first,
     };
   }
 
@@ -139,7 +153,14 @@ class DadosExemploQuadras {
     if (quadra == null) {
       throw Exception('Quadra não encontrada ou indisponível para consulta.');
     }
-    return QuadraDetalhe.fromJson({...quadra, 'fotos': const []});
+    final fotos = _fotos(quadra);
+    return QuadraDetalhe.fromJson({
+      ...quadra,
+      'fotos': [
+        for (var i = 0; i < fotos.length; i++)
+          {'id': quadraId * 100 + i, 'url': fotos[i], 'principal': i == 0},
+      ],
+    });
   }
 
   /// Gera horários de 1 hora das 07:00 às 22:00 e retira alguns, como se já
