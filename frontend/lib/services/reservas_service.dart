@@ -12,10 +12,18 @@ class ReservaApiException implements Exception {
   final String? code;
   final String mensagem;
 
+  /// Erros por campo do `422 VALIDACAO` (contrato 4.1), ex.: `{'email': 'E-mail inválido.'}`.
+  final Map<String, String> erros;
+
+  /// Corpo completo do erro, para campos extras como `limite_jogadores`.
+  final Map<String, dynamic> dados;
+
   const ReservaApiException({
     required this.statusCode,
     required this.mensagem,
     this.code,
+    this.erros = const {},
+    this.dados = const {},
   });
 
   static const mensagemSemConexao =
@@ -111,12 +119,23 @@ class ReservasService {
     }
 
     if (resposta.statusCode != sucesso) {
-      final erro = dados is Map<String, dynamic> ? dados : const {};
+      final erro = dados is Map<String, dynamic> ? dados : const <String, dynamic>{};
+      final erros = <String, String>{};
+      final lista = erro['erros'];
+      if (lista is List) {
+        for (final item in lista.whereType<Map>()) {
+          final campo = item['campo'];
+          final mensagem = item['mensagem'];
+          if (campo is String && mensagem is String) erros[campo] = mensagem;
+        }
+      }
       throw ReservaApiException(
         statusCode: resposta.statusCode,
         code: erro['code'] as String?,
         mensagem: (erro['detail'] as String?) ??
             'Erro ao processar a reserva (HTTP ${resposta.statusCode}).',
+        erros: erros,
+        dados: erro,
       );
     }
     if (dados is! Map<String, dynamic>) {
