@@ -12,6 +12,7 @@ import 'dart:math';
 
 import 'package:muzzi_tennis/models/reserva.dart';
 import 'package:muzzi_tennis/services/dados_exemplo_quadras.dart';
+import 'package:muzzi_tennis/services/reservas_dono_service.dart';
 import 'package:muzzi_tennis/services/reservas_service.dart';
 
 class DadosExemploReservas {
@@ -206,6 +207,46 @@ class DadosExemploReservas {
       },
       'reserva': reserva,
     });
+  }
+
+  // ------------------------------------------------------ reservas do dono
+
+  /// Lista do dono no modo de exemplo: as reservas fixas e as feitas no formulário.
+  static Future<PaginaReservas> reservasDoDono(
+    FiltroReservasDono filtro, {
+    required int pagina,
+    required int porPagina,
+  }) async {
+    await Future<void>.delayed(_atraso);
+    for (final codigo in _criadas.keys) {
+      _expirarSeVenceu(codigo);
+    }
+    final todas = [
+      for (final codigo in const ['MZ-AVALIAR1', 'MZ-AVALIADO', 'MZ-FUTURA01']) _reserva(codigo),
+      ..._criadas.values,
+    ].map(Reserva.fromJson);
+
+    final palavras = filtro.nomeQuadra.toLowerCase().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+    DateTime? soData(DateTime? d) => d == null ? null : DateTime(d.year, d.month, d.day);
+    final inicio = soData(filtro.dataInicio);
+    final fim = soData(filtro.dataFim);
+    final filtradas = todas.where((r) {
+      final nome = r.quadraNome.toLowerCase();
+      if (!palavras.every(nome.contains)) return false;
+      if (filtro.status != null && r.status != filtro.status) return false;
+      if (inicio != null && r.data.isBefore(inicio)) return false;
+      if (fim != null && r.data.isAfter(fim)) return false;
+      return true;
+    }).toList()
+      ..sort((a, b) => a.inicio.compareTo(b.inicio));
+
+    final total = filtradas.length;
+    return PaginaReservas(
+      itens: filtradas.skip((pagina - 1) * porPagina).take(porPagina).toList(),
+      total: total,
+      pagina: pagina,
+      totalPaginas: total == 0 ? 0 : (total / porPagina).ceil(),
+    );
   }
 
   // --------------------------------------------------------------- consulta
